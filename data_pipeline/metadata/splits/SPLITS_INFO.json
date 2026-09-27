@@ -1,0 +1,54 @@
+{
+  "counts_ok": true,
+  "sha256_16": {
+    "train": "2fe4e322b616011b",
+    "val_bal": "9abb64453ba04714",
+    "test": "d90adcdab1ae4bad",
+    "val_sp": "da3031cd4d610090",
+    "test_D": "fb1d5b84cf3a276e",
+    "test_E": "8d54fe7b3260cde2",
+    "groups_EVAL_ONLY": "13ec8140edf0ba5b"
+  },
+  "counts": {
+    "train": [
+      3498,
+      184,
+      56,
+      1057
+    ],
+    "val_bal": [
+      467,
+      466,
+      133,
+      133
+    ],
+    "test": [
+      2255,
+      2255,
+      642,
+      642
+    ],
+    "val_sp": [
+      440,
+      23,
+      7,
+      133
+    ],
+    "test_D": [
+      338,
+      338,
+      96,
+      96
+    ],
+    "test_E": [
+      1917,
+      1917,
+      546,
+      546
+    ]
+  },
+  "seeds": {
+    "v_sp": 101,
+    "design_eval": 202
+  }
+}

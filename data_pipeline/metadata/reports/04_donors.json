@@ -1,0 +1,29 @@
+{
+  "per_pool": {
+    "train_aug": 8000,
+    "audit": 8000
+  },
+  "pools": {
+    "train_aug": [
+      "/d/desert/sand",
+      "/f/field/wild",
+      "/m/mountain_snowy",
+      "/r/rainforest",
+      "/r/river",
+      "/w/wave",
+      "/s/street",
+      "/p/parking_lot"
+    ],
+    "audit": [
+      "/b/badlands",
+      "/h/hayfield",
+      "/g/glacier",
+      "/f/forest_path",
+      "/c/creek",
+      "/w/waterfall",
+      "/d/downtown",
+      "/h/highway"
+    ]
+  },
+  "per_category_cap": 1000
+}

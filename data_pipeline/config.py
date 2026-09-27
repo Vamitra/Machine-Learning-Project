@@ -1,0 +1,74 @@
+import os
+from pathlib import Path
+
+_DEFAULT_WORK = "/content/wb_work" if Path("/content").exists() else str(Path.home() / "wb_work")
+WORK = Path(os.environ.get("WB_WORK", _DEFAULT_WORK))
+RAW = WORK / "raw"
+WATERBIRDS_DIR = RAW / "waterbird_complete95_forest2water2"  
+CUB_DIR = RAW / "CUB_200_2011"                                 
+SEG_DIR = RAW / "segmentations"                                
+PLACES_DIR = Path(os.environ.get("WB_PLACES_DIR", str(RAW / "places")))  
+
+OUT = WORK / "out"           
+SPLITS_DIR = OUT / "splits"
+MASK_DIR = OUT / "masks"     
+SWAP_DIR = OUT / "swaps"     
+DONOR_DIR = OUT / "donors"    
+MANIFEST_DIR = OUT / "manifests"
+REPORT_DIR = OUT / "reports"
+
+PUBLISH = Path(os.environ.get("WB_PUBLISH", "/content/drive/MyDrive/wb_project/data"))
+FEATURES_DIR = Path(os.environ.get("WB_FEATURES", "/content/drive/MyDrive/wb_project/features"))
+METADATA_DIR = Path(__file__).resolve().parent / "metadata"
+
+SEEDS = {
+    "v_sp": 101,         
+    "design_eval": 202,   
+    "validation": 303,    
+    "donors": 404,       
+    "swaps": 505,         
+}
+
+WB_PLACE_CATEGORIES = ["/b/bamboo_forest", "/f/forest/broadleaf", "/o/ocean", "/l/lake/natural"]
+BENCHMARK_JPEG_QUALITY = 75 
+EXPECTED_COUNTS = {
+    "train": (3498, 184, 56, 1057),
+    "val_bal": (467, 466, 133, 133),
+    "val_sp": (440, 23, 7, 133),
+    "test": (2255, 2255, 642, 642),
+    "test_D": (338, 338, 96, 96),
+    "test_E": (1917, 1917, 546, 546),
+}
+DESIGN_FRAC = 0.15
+
+MASK_THRESHOLD = 0.5
+VALIDATION_N = 52                
+VALIDATION_MAE_MAX = 3.0
+DONOR_POOLS = {
+    "train_aug": ["/d/desert/sand", "/f/field/wild", "/m/mountain_snowy", "/r/rainforest",
+                  "/r/river", "/w/wave", "/s/street", "/p/parking_lot"],
+    "audit": ["/b/badlands", "/h/hayfield", "/g/glacier", "/f/forest_path",
+              "/c/creek", "/w/waterfall", "/d/downtown", "/h/highway"],
+}
+EXTRA_EXTRACT = ["/v/valley", "/c/canyon", "/s/ski_slope", "/c/canal/natural",
+                 "/r/residential_neighborhood", "/t/tundra", "/d/desert/vegetation", "/w/wheat_field"]
+DONORS_PER_CATEGORY = 1000
+BIRD_SCREEN_THRESHOLD = 0.3
+
+COPIES_PER_TRAIN_IMAGE = 2     
+SWAP_JPEG_QUALITY = 75          
+
+
+def all_extract_categories():
+    cats = WB_PLACE_CATEGORIES + [c for pool in DONOR_POOLS.values() for c in pool] + EXTRA_EXTRACT
+    return sorted(set(cats))
+
+
+def decisions_snapshot():
+    return {
+        "SEEDS": SEEDS, "MASK_THRESHOLD": MASK_THRESHOLD, "VALIDATION_N": VALIDATION_N,
+        "VALIDATION_MAE_MAX": VALIDATION_MAE_MAX, "DONOR_POOLS": DONOR_POOLS,
+        "DONORS_PER_CATEGORY": DONORS_PER_CATEGORY, "BIRD_SCREEN_THRESHOLD": BIRD_SCREEN_THRESHOLD,
+        "COPIES_PER_TRAIN_IMAGE": COPIES_PER_TRAIN_IMAGE,
+        "SWAP_JPEG_QUALITY": SWAP_JPEG_QUALITY,
+    }

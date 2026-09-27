@@ -1,0 +1,18 @@
+# Data never goes in git: images/tars live in Drive (wb_project/data),
+# features in Drive (wb_project/features). Only code and CSV/JSON metadata are tracked.
+wb_work/
+features/
+*.tar
+*.tgz
+*.tar.gz
+*.zip
+*.jpg
+*.jpeg
+*.png
+*.npz
+*.npy
+*.pth
+*.pt
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store

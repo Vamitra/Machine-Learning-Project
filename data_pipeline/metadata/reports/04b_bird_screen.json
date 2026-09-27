@@ -1,0 +1,107 @@
+{
+  "threshold": 0.3,
+  "removed": 1217,
+  "total": 16000,
+  "kept_per_pool": {
+    "audit": 7525,
+    "train_aug": 7258
+  },
+  "per_category": [
+    {
+      "pool": "audit",
+      "category": "/b/badlands",
+      "removed": 46,
+      "total": 1000
+    },
+    {
+      "pool": "audit",
+      "category": "/c/creek",
+      "removed": 139,
+      "total": 1000
+    },
+    {
+      "pool": "audit",
+      "category": "/d/downtown",
+      "removed": 36,
+      "total": 1000
+    },
+    {
+      "pool": "audit",
+      "category": "/f/forest_path",
+      "removed": 26,
+      "total": 1000
+    },
+    {
+      "pool": "audit",
+      "category": "/g/glacier",
+      "removed": 57,
+      "total": 1000
+    },
+    {
+      "pool": "audit",
+      "category": "/h/hayfield",
+      "removed": 64,
+      "total": 1000
+    },
+    {
+      "pool": "audit",
+      "category": "/h/highway",
+      "removed": 20,
+      "total": 1000
+    },
+    {
+      "pool": "audit",
+      "category": "/w/waterfall",
+      "removed": 87,
+      "total": 1000
+    },
+    {
+      "pool": "train_aug",
+      "category": "/d/desert/sand",
+      "removed": 86,
+      "total": 1000
+    },
+    {
+      "pool": "train_aug",
+      "category": "/f/field/wild",
+      "removed": 207,
+      "total": 1000
+    },
+    {
+      "pool": "train_aug",
+      "category": "/m/mountain_snowy",
+      "removed": 37,
+      "total": 1000
+    },
+    {
+      "pool": "train_aug",
+      "category": "/p/parking_lot",
+      "removed": 34,
+      "total": 1000
+    },
+    {
+      "pool": "train_aug",
+      "category": "/r/rainforest",
+      "removed": 111,
+      "total": 1000
+    },
+    {
+      "pool": "train_aug",
+      "category": "/r/river",
+      "removed": 167,
+      "total": 1000
+    },
+    {
+      "pool": "train_aug",
+      "category": "/s/street",
+      "removed": 26,
+      "total": 1000
+    },
+    {
+      "pool": "train_aug",
+      "category": "/w/wave",
+      "removed": 74,
+      "total": 1000
+    }
+  ]
+}

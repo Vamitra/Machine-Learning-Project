@@ -1,0 +1,11 @@
+{
+  "n": 52,
+  "all_pass": true,
+  "n_fail": 0,
+  "mae_median": 1.2126590360011709,
+  "mae_max": 2.6179661691542293,
+  "mae_bird_median": 0.5016416573545063,
+  "mae_background_median": 1.2672651138394904,
+  "mae_no_reencode_median": 4.615516541099198,
+  "threshold": 3.0
+}
