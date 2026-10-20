@@ -1,0 +1,10 @@
+{
+  "split": "train",
+  "n": 4795,
+  "n_present": 4795,
+  "prompt": "CUB bounding box (XYXY = x, y, x+w, y+h)",
+  "model_type": "vit_h",
+  "checkpoint": "/content/sam_vit_h.pth",
+  "multimask_output": false,
+  "input": "Waterbirds composite image"
+}
