@@ -131,13 +131,13 @@ def evaluate_candidate(x_train, y_train, regularization, balance,
         name: evaluate(model, features)
         for name, features in eval_features.items()
     }
-    return model, metrics
+    return metrics
 
 # Candidate pool construction
 
-def add_candidate(candidates, models, key, pool, augmentation, balance,
-                  regularization, representation, model, metrics, jtt_alpha=None):
-    # Keep candidate metadata and its fitted model indexed by the same key
+def add_candidate(candidates, key, pool, augmentation, balance,
+                  regularization, representation, metrics, jtt_alpha=None):
+    # Keep candidate metadata and its evaluation metrics together
     candidate = {
         "candidate": key,
         "pool": pool,
@@ -152,7 +152,6 @@ def add_candidate(candidates, models, key, pool, augmentation, balance,
         candidate["jtt_alpha"] = jtt_alpha
 
     candidates.append(candidate)
-    models[key] = model
 
 def jtt_sample_weights(x_train, y_train, regularization, balance, alpha):
     # Train an unweighted base model to identify examples JTT should emphasize
@@ -164,7 +163,7 @@ def jtt_sample_weights(x_train, y_train, regularization, balance, alpha):
     return weights
 
 def add_candidates(pool, encoder, augmentations, balances, regularizations,
-                   representation, eval_features, candidates, models,
+                   representation, eval_features, candidates,
                    key_prefix=None, sample_weight_factory=None, jtt_alpha=None):
     # Enumerate the fixed grid and reuse the same fit/evaluate path for each row
     for augmentation in augmentations:
@@ -187,13 +186,13 @@ def add_candidates(pool, encoder, augmentations, balances, regularizations,
                     f"{regularization:g}{representation_suffix}"
                 )
 
-                model, metrics = evaluate_candidate(
+                metrics = evaluate_candidate(
                     x_train, y_train, regularization, balance, eval_features,
                     sample_weight
                 )
                 add_candidate(
-                    candidates, models, key, pool, augmentation, balance,
-                    regularization, representation, model, metrics, jtt_alpha
+                    candidates, key, pool, augmentation, balance,
+                    regularization, representation, metrics, jtt_alpha
                 )
 
 def diversity_summary(candidates, delta):
@@ -229,7 +228,7 @@ def gate_passes(summary, min_wga_spread, min_near_best):
 
 def run_candidate_stages(encoder, eval_features):
     # Accumulate one shared pool so each later stage is compared with earlier ones
-    candidates, models = [], {}
+    candidates = []
     stages = []
 
     def record_stage(name):
@@ -245,7 +244,7 @@ def run_candidate_stages(encoder, eval_features):
     for name, regularizations, representation, stage_eval, key_prefix, jtt_alpha in stages_to_run:
         add_candidates(
             name, encoder, AUGMENTATIONS, BALANCE_SCHEMES, regularizations,
-            representation, stage_eval, candidates, models, key_prefix,
+            representation, stage_eval, candidates, key_prefix,
             (lambda x, y, regularization, balance: jtt_sample_weights(
                 x, y, regularization, balance, JTT_ALPHA
             )) if key_prefix == "jtt" else None,
@@ -263,7 +262,7 @@ def run_candidate_stages(encoder, eval_features):
         }
         add_candidates(
             "W3", encoder, AUGMENTATIONS, BALANCE_SCHEMES, REGULARIZATION,
-            "intermediate", intermediate_eval, candidates, models
+            "intermediate", intermediate_eval, candidates
         )
         record_stage("W3")
 
