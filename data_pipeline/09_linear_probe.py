@@ -14,8 +14,7 @@ from .dataset import ENCODERS, load_features
 REGULARIZATION = (1e-4, 1e-3, 1e-2, 1e-1, 1.0)
 WIDENED_REGULARIZATION = (1e-6, 1e-5, 10.0, 100.0, 1000.0)
 BALANCE_SCHEMES = ("none", "balanced", "sqrt_balanced")
-AUGMENTATIONS = ("none", "reference")
-# AUGMENTATIONS = ("none", "reference", "sam")
+AUGMENTATIONS = ("none", "reference", "sam")
 DELTA = 0.01
 MIN_WGA_SPREAD = 0.10
 MIN_NEAR_BEST = 3
