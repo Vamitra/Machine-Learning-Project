@@ -125,6 +125,23 @@ def load_dinov2(device):
     
     return {"model": model, "preprocess": preprocess}
 
+def load_convnext_b(device):
+    import torch.nn as nn
+    from torchvision.models import ConvNeXt_Base_Weights, convnext_base
+
+    weights = ConvNeXt_Base_Weights.IMAGENET1K_V1
+    model = convnext_base(weights=weights)
+    model.classifier[2] = nn.Identity()  
+    model.to(device).eval()
+
+    return {
+        "model": model,
+        "preprocess": weights.transforms(),
+        "module": model.features[5],                          
+        "selector": lambda output: output.mean(dim=(2, 3)),  
+        "encode": model,
+    }
+
 
 ENCODERS = {
     "clip_vitb16": {
@@ -141,6 +158,11 @@ ENCODERS = {
         "batch_size": 16,
         "load": load_dinov2,
         "extract": extract_dinov2,
+    },
+    "convnext_b": {
+        "batch_size": 64,
+        "load": load_convnext_b,
+        "extract": extract_hooked,
     },
 }
 
