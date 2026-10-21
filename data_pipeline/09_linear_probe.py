@@ -135,11 +135,10 @@ def evaluate_candidate(x_train, y_train, regularization, balance,
 
 # Candidate pool construction
 
-def add_candidate(candidates, key, pool, augmentation, balance,
+def add_candidate(candidates, pool, augmentation, balance,
                   regularization, representation, metrics, jtt_alpha=None):
     # Keep candidate metadata and its evaluation metrics together
     candidate = {
-        "candidate": key,
         "pool": pool,
         "augmentation": augmentation,
         "balance": balance,
@@ -164,7 +163,7 @@ def jtt_sample_weights(x_train, y_train, regularization, balance, alpha):
 
 def add_candidates(pool, encoder, augmentations, balances, regularizations,
                    representation, eval_features, candidates,
-                   key_prefix=None, sample_weight_factory=None, jtt_alpha=None):
+                   sample_weight_factory=None, jtt_alpha=None):
     # Enumerate the fixed grid and reuse the same fit/evaluate path for each row
     for augmentation in augmentations:
         x_train, y_train = load_train_features(encoder, augmentation, representation)
@@ -179,19 +178,12 @@ def add_candidates(pool, encoder, augmentations, balances, regularizations,
                         x_train, y_train, regularization, balance
                     )
 
-                key_name = key_prefix or pool
-                representation_suffix = "" if key_prefix else f"__{representation}"
-                key = (
-                    f"{key_name}__{augmentation}__{balance}__"
-                    f"{regularization:g}{representation_suffix}"
-                )
-
                 metrics = evaluate_candidate(
                     x_train, y_train, regularization, balance, eval_features,
                     sample_weight
                 )
                 add_candidate(
-                    candidates, key, pool, augmentation, balance,
+                    candidates, pool, augmentation, balance,
                     regularization, representation, metrics, jtt_alpha
                 )
 
@@ -241,19 +233,19 @@ def run_candidate_stages(encoder, eval_features):
 
     # Each tuple describes one widening step; W3 is loaded lazily below
     stages_to_run = [
-        ("initial", REGULARIZATION, "final", eval_features, None, None),
-        ("W1", WIDENED_REGULARIZATION, "final", eval_features, None, None),
-        ("W2", REGULARIZATION, "final", eval_features, "jtt", JTT_ALPHA),
+        ("initial", REGULARIZATION, "final", eval_features, None),
+        ("W1", WIDENED_REGULARIZATION, "final", eval_features, None),
+        ("W2", REGULARIZATION, "final", eval_features, JTT_ALPHA),
     ]
 
-    for name, regularizations, representation, stage_eval, key_prefix, jtt_alpha in stages_to_run:
+    for name, regularizations, representation, stage_eval, jtt_alpha in stages_to_run:
         previous_count = len(candidates)
         add_candidates(
             name, encoder, AUGMENTATIONS, BALANCE_SCHEMES, regularizations,
-            representation, stage_eval, candidates, key_prefix,
+            representation, stage_eval, candidates,
             (lambda x, y, regularization, balance: jtt_sample_weights(
                 x, y, regularization, balance, JTT_ALPHA
-            )) if key_prefix == "jtt" else None,
+            )) if jtt_alpha is not None else None,
             jtt_alpha,
         )
         record_stage(name, candidates[previous_count:])
