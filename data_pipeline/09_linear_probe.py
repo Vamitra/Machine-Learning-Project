@@ -196,7 +196,7 @@ def add_candidates(pool, encoder, augmentations, balances, regularizations,
                 )
 
 def diversity_summary(candidates, delta):
-    # Measure the observed WGA spread across the complete candidate pool
+    # Measure diversity within one widening-step candidate pool
     wga_values = [row["metrics"]["test_D"]["wga"] for row in candidates]
     summary = {
         "F_e": len(candidates),
@@ -227,12 +227,17 @@ def gate_passes(summary, min_wga_spread, min_near_best):
 # Staged pool expansion and selection
 
 def run_candidate_stages(encoder, eval_features):
-    # Accumulate one shared pool so each later stage is compared with earlier ones
+    # Keep all candidates for final selection, but gate each stage independently
     candidates = []
     stages = []
 
-    def record_stage(name):
-        stages.append((name, diversity_summary(candidates, DELTA)))
+    def record_stage(name, stage_candidates):
+        summary = diversity_summary(stage_candidates, DELTA)
+        summary["widening_step"] = name
+        summary["gate_passed"] = gate_passes(
+            summary, MIN_WGA_SPREAD, MIN_NEAR_BEST
+        )
+        stages.append(summary)
 
     # Each tuple describes one widening step; W3 is loaded lazily below
     stages_to_run = [
@@ -242,6 +247,7 @@ def run_candidate_stages(encoder, eval_features):
     ]
 
     for name, regularizations, representation, stage_eval, key_prefix, jtt_alpha in stages_to_run:
+        previous_count = len(candidates)
         add_candidates(
             name, encoder, AUGMENTATIONS, BALANCE_SCHEMES, regularizations,
             representation, stage_eval, candidates, key_prefix,
@@ -250,9 +256,9 @@ def run_candidate_stages(encoder, eval_features):
             )) if key_prefix == "jtt" else None,
             jtt_alpha,
         )
-        record_stage(name)
+        record_stage(name, candidates[previous_count:])
 
-        if gate_passes(stages[-1][1], MIN_WGA_SPREAD, MIN_NEAR_BEST):
+        if stages[-1]["gate_passed"]:
             break
     else:
         # Load intermediate features only when all final-feature stages fail
@@ -260,25 +266,14 @@ def run_candidate_stages(encoder, eval_features):
             name: load_eval_features(encoder, name, "intermediate")
             for name in EVAL_PARENTS
         }
+        previous_count = len(candidates)
         add_candidates(
             "W3", encoder, AUGMENTATIONS, BALANCE_SCHEMES, REGULARIZATION,
             "intermediate", intermediate_eval, candidates
         )
-        record_stage("W3")
+        record_stage("W3", candidates[previous_count:])
 
     return candidates, stages
-
-def build_pool_summary(encoder, candidates, stages):
-    # Add encoder-level decisions to the measured pool statistics
-    summary = diversity_summary(candidates, DELTA)
-    summary["encoder"] = encoder
-    summary["widening_step_reached"] = stages[-1][0]
-    summary["gate_passed"] = gate_passes(
-        summary, MIN_WGA_SPREAD, MIN_NEAR_BEST
-    )
-
-    return summary
-
 
 # Report generation and command-line entry point
 
@@ -294,7 +289,7 @@ def select_candidate(candidates):
     selected["evaluation"] = selected.pop("metrics")
     return selected
 
-def write_reports(output_dir, encoder, candidates, pool_summary, selected, stages):
+def write_reports(output_dir, encoder, candidates, pool_summaries, selected, stages):
     output_dir.mkdir(parents=True, exist_ok=True)
 
     def metric(evaluation, name):
@@ -320,13 +315,13 @@ def write_reports(output_dir, encoder, candidates, pool_summary, selected, stage
         output_dir / f"{encoder}_candidates.csv", index=False
     )
     
-    pd.DataFrame([pool_summary]).to_csv(
+    pd.DataFrame(pool_summaries).to_csv(
         output_dir / f"{encoder}_pool_summary.csv", index=False
     )
 
     # Keep the selected model, full metrics, pool summary, and stage history together
     (output_dir / f"{encoder}_selected.json").write_text(
-        json.dumps({"selected": selected, "pool_summary": pool_summary,
+        json.dumps({"selected": selected, "pool_summary": pool_summaries,
                     "stages": stages}, indent=2) + "\n"
     )
 
@@ -338,11 +333,11 @@ def fit_encoder(args, encoder):
     }
 
     candidates, stages = run_candidate_stages(encoder, eval_features)
-    pool_summary = build_pool_summary(encoder, candidates, stages)
+    pool_summaries = [dict(summary, encoder=encoder) for summary in stages]
     selected = select_candidate(candidates)
 
-    write_reports(Path(args.output), encoder, candidates, pool_summary, selected, stages)
-    return pool_summary, selected
+    write_reports(Path(args.output), encoder, candidates, pool_summaries, selected, stages)
+    return pool_summaries, selected
 
 def main():
     # Encoder and output location are operational settings; probe values are fixed above
@@ -351,8 +346,8 @@ def main():
     parser.add_argument("--output", default=str(C.REPORT_DIR / "linear_probe"))
     args = parser.parse_args()
 
-    summary, selected = fit_encoder(args, args.encoder)
-    print(json.dumps({"pool_summary": summary, "selected": selected}, indent=2))
+    summaries, selected = fit_encoder(args, args.encoder)
+    print(json.dumps({"pool_summary": summaries, "selected": selected}, indent=2))
 
 if __name__ == "__main__":
     main()
