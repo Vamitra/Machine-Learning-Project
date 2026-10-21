@@ -204,7 +204,6 @@ def diversity_summary(candidates, delta):
         "wga_D_min": min(wga_values),
         "wga_D_max": max(wga_values),
         "wga_D_range": max(wga_values) - min(wga_values),
-        "wga_D_range_points": 100 * (max(wga_values) - min(wga_values)),
     }
 
     # Count candidates close to the best validation balanced accuracy
@@ -279,10 +278,6 @@ def build_pool_summary(encoder, candidates, stages):
         summary, MIN_WGA_SPREAD, MIN_NEAR_BEST
     )
 
-    summary["selector_creditable"] = (
-        summary["F_delta_val_bal"] > 1
-        and summary["F_delta_val_sp"] > 1
-    )
     return summary
 
 
@@ -290,13 +285,13 @@ def build_pool_summary(encoder, candidates, stages):
 
 def select_candidate(candidates):
     # Rank by validation WGA, then use balanced and raw accuracy as tie-breakers
-    candidates.sort(key=lambda row: (
+    ranked = sorted(candidates, key=lambda row: (
         -row["metrics"]["val_bal"]["wga"],
         -row["metrics"]["val_bal"]["balanced_accuracy"],
         -row["metrics"]["val_bal"]["accuracy"],
     ))
 
-    selected = candidates[0]
+    selected = ranked[0]
     selected["evaluation"] = selected.pop("metrics")
     return selected
 
@@ -311,7 +306,6 @@ def write_reports(output_dir, encoder, candidates, pool_summary, selected, stage
     for row in candidates:
         evaluation = row["metrics"] if "metrics" in row else row["evaluation"]
         candidate_rows.append({
-            "candidate": row["candidate"],
             "pool": row["pool"],
             "augmentation": row["augmentation"],
             "balance": row["balance"],
@@ -354,7 +348,7 @@ def fit_encoder(args, encoder):
 def main():
     # Encoder and output location are operational settings; probe values are fixed above
     parser = argparse.ArgumentParser()
-    parser.add_argument("--encoder", choices=ENCODERS, default="clip_vitb16")
+    parser.add_argument("--encoder", choices=ENCODERS, required=True)
     parser.add_argument("--output", default=str(C.REPORT_DIR / "linear_probe"))
     args = parser.parse_args()
 
