@@ -296,7 +296,6 @@ def write_reports(output_dir, encoder, candidates, pool_summaries, selected, sta
             "augmentation": row["augmentation"],
             "balance": row["balance"],
             "regularization": row["regularization"],
-            "representation": row["representation"],
             "val_bal_wga": metric(evaluation["val_bal"], "wga"),
             "val_bal_acc_bal": metric(evaluation["val_bal"], "balanced_accuracy"),
             "val_sp_acc_bal": metric(evaluation["val_sp"], "balanced_accuracy"),
