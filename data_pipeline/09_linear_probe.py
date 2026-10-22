@@ -284,9 +284,6 @@ def select_candidate(candidates):
 def write_reports(output_dir, encoder, candidates, pool_summaries, selected, stages):
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    def metric(evaluation, name):
-        return evaluation[name]
-
     # Flatten candidate metrics into the compact CSV report schema
     candidate_rows = []
     for row in candidates:
@@ -296,10 +293,10 @@ def write_reports(output_dir, encoder, candidates, pool_summaries, selected, sta
             "augmentation": row["augmentation"],
             "balance": row["balance"],
             "regularization": row["regularization"],
-            "val_bal_wga": metric(evaluation["val_bal"], "wga"),
-            "val_bal_acc_bal": metric(evaluation["val_bal"], "balanced_accuracy"),
-            "val_sp_acc_bal": metric(evaluation["val_sp"], "balanced_accuracy"),
-            "test_D_wga": metric(evaluation["test_D"], "wga"),
+            "val_bal_wga": evaluation["val_bal"]["wga"],
+            "val_bal_acc_bal": evaluation["val_bal"]["balanced_accuracy"],
+            "val_sp_acc_bal": evaluation["val_sp"]["balanced_accuracy"],
+            "test_D_wga": evaluation["test_D"]["wga"],
         })
 
     pd.DataFrame(candidate_rows).to_csv(
