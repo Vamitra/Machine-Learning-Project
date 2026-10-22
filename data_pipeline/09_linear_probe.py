@@ -18,7 +18,7 @@ AUGMENTATIONS = ("none", "reference", "sam")
 DELTA = 0.01
 MIN_WGA_SPREAD = 0.10
 MIN_NEAR_BEST = 3
-JTT_ALPHA = 10.0
+JTT_LAMBDA_UP = 10.0
 EVAL_PARENTS = {
     "val_bal": ("val_bal", None),
     "val_sp": ("val_bal", "val_sp"),
@@ -235,7 +235,7 @@ def run_candidate_stages(encoder, eval_features):
     stages_to_run = [
         ("initial", REGULARIZATION, "final", eval_features, None),
         ("W1", WIDENED_REGULARIZATION, "final", eval_features, None),
-        ("W2", REGULARIZATION, "final", eval_features, JTT_ALPHA),
+        ("W2", REGULARIZATION, "final", eval_features, JTT_LAMBDA_UP),
     ]
 
     for name, regularizations, representation, stage_eval, jtt_alpha in stages_to_run:
@@ -244,7 +244,7 @@ def run_candidate_stages(encoder, eval_features):
             name, encoder, AUGMENTATIONS, BALANCE_SCHEMES, regularizations,
             representation, stage_eval, candidates,
             (lambda x, y, regularization, balance: jtt_sample_weights(
-                x, y, regularization, balance, JTT_ALPHA
+                x, y, regularization, balance, JTT_LAMBDA_UP
             )) if jtt_alpha is not None else None,
             jtt_alpha,
         )
