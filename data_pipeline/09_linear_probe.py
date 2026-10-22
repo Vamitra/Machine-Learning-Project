@@ -158,7 +158,7 @@ def jtt_sample_weights(x_train, y_train, regularization, balance, alpha):
     errors = base_model.predict(x_train) != y_train
 
     weights = np.ones(len(y_train), dtype=np.float64)
-    weights[errors] += alpha
+    weights[errors] *= alpha
     return weights
 
 def add_candidates(pool, encoder, augmentations, balances, regularizations,
