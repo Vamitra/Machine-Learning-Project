@@ -106,7 +106,6 @@ def evaluate(model, features):
         )
     return metrics
 
-
 # Model fitting and candidate evaluation
 
 def fit_model(x_train, y_train, regularization, balance, sample_weight=None):
@@ -136,7 +135,7 @@ def evaluate_candidate(x_train, y_train, regularization, balance,
 # Candidate pool construction
 
 def add_candidate(candidates, pool, augmentation, balance,
-                  regularization, representation, metrics, jtt_alpha=None):
+                  regularization, representation, metrics, jtt_lambda_up=None):
     # Keep candidate metadata and its evaluation metrics together
     candidate = {
         "pool": pool,
@@ -147,8 +146,8 @@ def add_candidate(candidates, pool, augmentation, balance,
         "metrics": metrics,
     }
 
-    if jtt_alpha is not None:
-        candidate["jtt_alpha"] = jtt_alpha
+    if jtt_lambda_up is not None:
+        candidate["jtt_lambda_up"] = jtt_lambda_up
 
     candidates.append(candidate)
 
@@ -163,7 +162,7 @@ def jtt_sample_weights(x_train, y_train, regularization, balance, alpha):
 
 def add_candidates(pool, encoder, augmentations, balances, regularizations,
                    representation, eval_features, candidates,
-                   sample_weight_factory=None, jtt_alpha=None):
+                   sample_weight_factory=None, jtt_lambda_up=None):
     # Enumerate the fixed grid and reuse the same fit/evaluate path for each row
     for augmentation in augmentations:
         x_train, y_train = load_train_features(encoder, augmentation, representation)
@@ -184,7 +183,7 @@ def add_candidates(pool, encoder, augmentations, balances, regularizations,
                 )
                 add_candidate(
                     candidates, pool, augmentation, balance,
-                    regularization, representation, metrics, jtt_alpha
+                    regularization, representation, metrics, jtt_lambda_up
                 )
 
 def diversity_summary(candidates, delta):
@@ -238,15 +237,15 @@ def run_candidate_stages(encoder, eval_features):
         ("W2", REGULARIZATION, "final", eval_features, JTT_LAMBDA_UP),
     ]
 
-    for name, regularizations, representation, stage_eval, jtt_alpha in stages_to_run:
+    for name, regularizations, representation, stage_eval, jtt_lambda_up in stages_to_run:
         previous_count = len(candidates)
         add_candidates(
             name, encoder, AUGMENTATIONS, BALANCE_SCHEMES, regularizations,
             representation, stage_eval, candidates,
             (lambda x, y, regularization, balance: jtt_sample_weights(
                 x, y, regularization, balance, JTT_LAMBDA_UP
-            )) if jtt_alpha is not None else None,
-            jtt_alpha,
+            )) if jtt_lambda_up is not None else None,
+            jtt_lambda_up,
         )
         record_stage(name, candidates[previous_count:])
 
