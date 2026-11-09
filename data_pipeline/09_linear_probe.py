@@ -271,37 +271,42 @@ def add_candidates(pool, encoder, augmentations, balances, regularizations,
                 )
 
 def diversity_summary(candidates, delta):
-    # Measure validation accuracy diversity without using held-out test labels
-    accuracy_values = [
-        row["metrics"]["val_bal"]["balanced_accuracy"]
+    # Measure WGA diversity on the held-out design split
+    wga_values = [
+        row["metrics"]["test_D"]["wga"]
         for row in candidates
     ]
-    summary = {
-        "F_e": len(candidates),
-        "val_bal_acc_bal_min": min(accuracy_values),
-        "val_bal_acc_bal_max": max(accuracy_values),
-        "val_bal_acc_bal_range": max(accuracy_values) - min(accuracy_values),
-    }
 
     # Count candidates close to the best validation balanced accuracy
     for validation in ("val_bal", "val_sp"):
-        best = max(
-            row["metrics"][validation]["balanced_accuracy"]
-            for row in candidates
-        )
+        best = max(row["metrics"][validation]["balanced_accuracy"] for row in candidates)
         summary[f"best_{validation}_acc_bal"] = best
         summary[f"F_delta_{validation}"] = sum(
             best - row["metrics"][validation]["balanced_accuracy"] <= delta
             for row in candidates
         )
+        
+    summary = {
+        "F_e": len(candidates),
+        "test_D_wga_min": min(wga_values),
+        "test_D_wga_max": max(wga_values),
+        "test_D_wga_range": max(wga_values) - min(wga_values),
+    }
+
+    # Count candidates close to the best design-split WGA
+    best = max(wga_values)
+    summary["best_test_D_wga"] = best
+    summary["F_delta_test_D"] = sum(
+        best - value <= delta
+        for value in wga_values
+    )
     return summary
 
 def gate_passes(summary, min_acc_spread, min_near_best):
-    # Continue widening until both diversity and near-best coverage are adequate
+    # Continue widening until design-split WGA diversity and coverage are adequate
     return (
-        summary["val_bal_acc_bal_range"] >= min_acc_spread
-        and summary["F_delta_val_bal"] >= min_near_best
-        and summary["F_delta_val_sp"] >= min_near_best
+        summary["test_D_wga_range"] >= min_acc_spread
+        and summary["F_delta_test_D"] >= min_near_best
     )
 
 # Staged pool expansion and selection
