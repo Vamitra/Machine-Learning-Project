@@ -8,8 +8,8 @@ import config as C
 ENCODERS = ("vit_b16", "clip_vitb16", "convnext_b", "dinov2_b")
 EXTRACT = { 
     "original": ("train", "val_bal", "test"),
-    "swap_reference": ("train",),
-    "swap_sam": ("train",),       
+    "swap_reference": ("train", "val_bal"),
+    "swap_sam": ("train", "val_bal"),
 }
 
 

@@ -16,6 +16,8 @@ SWAP_DIR = OUT / "swaps"
 DONOR_DIR = OUT / "donors"    
 MANIFEST_DIR = OUT / "manifests"
 REPORT_DIR = OUT / "reports"
+LINEAR_PROBE_REPORT_DIR = REPORT_DIR / "linear_probe"
+HEADS_DIR = OUT / "models" / "linear_probe"
 
 PUBLISH = Path(os.environ.get("WB_PUBLISH", "/content/drive/MyDrive/wb_project/data"))
 FEATURES_DIR = Path(os.environ.get("WB_FEATURES", "/content/drive/MyDrive/wb_project/features"))
@@ -57,6 +59,8 @@ BIRD_SCREEN_THRESHOLD = 0.3
 
 COPIES_PER_TRAIN_IMAGE = 2     
 SWAP_JPEG_QUALITY = 75          
+AUDIT_SPLIT = "val_bal"
+AUDIT_MASK_TYPE = "reference"
 
 
 def all_extract_categories():
@@ -70,5 +74,7 @@ def decisions_snapshot():
         "VALIDATION_MAE_MAX": VALIDATION_MAE_MAX, "DONOR_POOLS": DONOR_POOLS,
         "DONORS_PER_CATEGORY": DONORS_PER_CATEGORY, "BIRD_SCREEN_THRESHOLD": BIRD_SCREEN_THRESHOLD,
         "COPIES_PER_TRAIN_IMAGE": COPIES_PER_TRAIN_IMAGE,
+        "AUDIT_SPLIT": AUDIT_SPLIT,
+        "AUDIT_MASK_TYPE": AUDIT_MASK_TYPE,
         "SWAP_JPEG_QUALITY": SWAP_JPEG_QUALITY,
     }
