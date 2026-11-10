@@ -277,6 +277,13 @@ def diversity_summary(candidates, delta):
         for row in candidates
     ]
 
+    summary = {
+        "F_e": len(candidates),
+        "test_D_wga_min": min(wga_values),
+        "test_D_wga_max": max(wga_values),
+        "test_D_wga_range": max(wga_values) - min(wga_values),
+    }
+
     # Count candidates close to the best validation balanced accuracy
     for validation in ("val_bal", "val_sp"):
         best = max(row["metrics"][validation]["balanced_accuracy"] for row in candidates)
@@ -285,13 +292,6 @@ def diversity_summary(candidates, delta):
             best - row["metrics"][validation]["balanced_accuracy"] <= delta
             for row in candidates
         )
-        
-    summary = {
-        "F_e": len(candidates),
-        "test_D_wga_min": min(wga_values),
-        "test_D_wga_max": max(wga_values),
-        "test_D_wga_range": max(wga_values) - min(wga_values),
-    }
 
     # Count candidates close to the best design-split WGA
     best = max(wga_values)
