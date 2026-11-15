@@ -13,7 +13,7 @@ EVAL_PARENTS = {
     "test_E": ("test", "test_E"),
 }
 REPRESENTATIONS = ("final", "intermediate")
-EXTRACT = { 
+EXTRACT = {  
     "original": ("train", "val_bal", "test"),
     "swap_reference": ("train", "val_bal"),
     "swap_sam": ("train", "val_bal"),
