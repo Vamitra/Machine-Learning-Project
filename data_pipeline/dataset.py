@@ -6,6 +6,13 @@ from PIL import Image
 import config as C
 
 ENCODERS = ("vit_b16", "clip_vitb16", "convnext_b", "dinov2_b")
+EVAL_PARENTS = {
+    "val_bal": ("val_bal", None),
+    "val_sp": ("val_bal", "val_sp"),
+    "test_D": ("test", "test_D"),
+    "test_E": ("test", "test_E"),
+}
+REPRESENTATIONS = ("final", "intermediate")
 EXTRACT = { 
     "original": ("train", "val_bal", "test"),
     "swap_reference": ("train", "val_bal"),
@@ -62,3 +69,66 @@ def load_features(encoder, variant, split, subset=None):
         m = np.isin(z["img_ids"], keep)
         z = {k: v[m] for k, v in z.items()}
     return z
+
+
+def load_train_features(encoder, augmentation, representation):
+    """Load the original training representation, optionally with swapped augmentations."""
+    base = load_features(encoder, "original", "train")
+
+    if augmentation == "none":
+        return base[representation], base["y"]
+
+    swapped = load_features(encoder, f"swap_{augmentation}", "train")
+    
+    return (
+        np.concatenate((base[representation], swapped[representation])),
+        np.concatenate((base["y"], swapped["y"]))
+    )
+
+
+def load_eval_features(encoder, name, representation):
+    """Resolve the requested evaluation split and representation."""
+    parent, subset = EVAL_PARENTS[name]
+    features = load_features(encoder, "original", parent, subset=subset)
+    features["probe_features"] = features[representation]
+    
+    return features
+
+
+def load_audit_features(encoder, mask_type):
+    """Load audit features for the original validation images and their masked swaps."""
+    original = {
+        representation: load_eval_features(
+            encoder, C.AUDIT_SPLIT, representation
+        )
+        for representation in REPRESENTATIONS
+    }
+
+    swapped = {
+        representation: load_features(
+            encoder, f"swap_{mask_type}", C.AUDIT_SPLIT
+        )
+        for representation in REPRESENTATIONS
+    }
+
+    for representation, features in swapped.items():
+        features["probe_features"] = features[representation]
+
+    return {
+        representation: {
+            "original": original[representation],
+            "swapped": swapped[representation],
+        }
+        for representation in REPRESENTATIONS
+    }
+
+
+def head_manifest_path(encoder):
+    """Return the path to the candidate head manifest for an encoder."""
+    return C.HEADS_DIR / f"{encoder}.json"
+
+
+def head_dir_path(encoder):
+    """Return the path to the directory containing candidate head models for an encoder."""
+    return C.HEADS_DIR / encoder
+

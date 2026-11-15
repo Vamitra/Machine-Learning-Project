@@ -3,8 +3,8 @@ import argparse
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
-from . import config as C
-from .dataset import EXTRACT, WaterbirdsImages, save_features
+import config as C
+from dataset import EXTRACT, WaterbirdsImages, save_features
 
 VARIANTS = tuple(EXTRACT)
 SPLITS = ("train", "val_bal", "test")
