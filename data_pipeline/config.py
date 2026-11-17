@@ -43,6 +43,7 @@ EXPECTED_COUNTS = {
     "test_E2": (959, 959, 273, 273),
 }
 DESIGN_FRAC = 0.15
+EVAL_FRAC = 0.5
 
 MASK_THRESHOLD = 0.5
 VALIDATION_N = 52                
