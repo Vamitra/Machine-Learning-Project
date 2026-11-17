@@ -11,6 +11,8 @@ EVAL_PARENTS = {
     "val_sp": ("val_bal", "val_sp"),
     "test_D": ("test", "test_D"),
     "test_E": ("test", "test_E"),
+    "test_E1": ("test", "test_E1"),
+    "test_E2": ("test", "test_E2"),
 }
 REPRESENTATIONS = ("final", "intermediate")
 EXTRACT = {  

@@ -27,6 +27,7 @@ SEEDS = {
     "validation": 303,    
     "donors": 404,       
     "swaps": 505,         
+    "eval_halves": 606,
 }
 
 WB_PLACE_CATEGORIES = ["/b/bamboo_forest", "/f/forest/broadleaf", "/o/ocean", "/l/lake/natural"]
@@ -38,6 +39,8 @@ EXPECTED_COUNTS = {
     "test": (2255, 2255, 642, 642),
     "test_D": (338, 338, 96, 96),
     "test_E": (1917, 1917, 546, 546),
+    "test_E1": (958, 958, 273, 273),
+    "test_E2": (959, 959, 273, 273),
 }
 DESIGN_FRAC = 0.15
 

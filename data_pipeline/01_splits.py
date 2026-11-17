@@ -6,8 +6,9 @@ import wbcommon as W
 
 def check(name, df):
     got = W.group_counts(df)
-    ok = got == C.EXPECTED_COUNTS[name]
-    print(f"  {name:8s} {got}  expected {C.EXPECTED_COUNTS[name]}  {'OK' if ok else 'MISMATCH'}")
+    expected = C.EXPECTED_COUNTS[name]
+    ok = got == expected
+    print(f"  {name:8s} {got}  expected {expected}  {'OK' if ok else 'MISMATCH'}")
     return ok
 
 def proportional_subsample(val, train, seed):
@@ -35,11 +36,15 @@ def main():
     splits = {"train": md[md.split == 0], "val_bal": md[md.split == 1], "test": md[md.split == 2]}
     splits["val_sp"] = proportional_subsample(splits["val_bal"], splits["train"], C.SEEDS["v_sp"])
     splits["test_D"], splits["test_E"] = design_eval(splits["test"], C.DESIGN_FRAC, C.SEEDS["design_eval"])
+    splits["test_E1"], splits["test_E2"] = design_eval(splits["test_E"], C.EVAL_FRAC, C.SEEDS["eval_halves"])
 
     print("group counts (landbird-land, landbird-water, waterbird-land, waterbird-water):")
     all_ok = all([check(n, splits[n]) for n in C.EXPECTED_COUNTS])
     assert set(splits["test_D"].img_id).isdisjoint(splits["test_E"].img_id)
     assert set(splits["val_sp"].img_id) <= set(splits["val_bal"].img_id)
+    assert set(splits["test_E1"].img_id).isdisjoint(splits["test_E2"].img_id)
+    assert set(splits["test_E1"].img_id) | set(splits["test_E2"].img_id) == set(splits["test_E"].img_id)
+
     C.SPLITS_DIR.mkdir(parents=True, exist_ok=True)
     hashes = {}
     for name, df in splits.items():
@@ -52,7 +57,7 @@ def main():
 
     W.write_json({"counts_ok": all_ok, "sha256_16": hashes,
                   "counts": {n: W.group_counts(d) for n, d in splits.items()},
-                  "seeds": {k: C.SEEDS[k] for k in ("v_sp", "design_eval")}},
+                  "seeds": {k: C.SEEDS[k] for k in ("v_sp", "design_eval", "eval_halves") if k in C.SEEDS}},
                  C.SPLITS_DIR / "SPLITS_INFO.json")
     print("wrote", C.SPLITS_DIR, "| hashes:", hashes)
     if not all_ok:
