@@ -3,25 +3,23 @@ from pathlib import Path
 
 _DEFAULT_WORK = "/content/wb_work" if Path("/content").exists() else str(Path.home() / "wb_work")
 WORK = Path(os.environ.get("WB_WORK", _DEFAULT_WORK))
+
 RAW = WORK / "raw"
 WATERBIRDS_DIR = RAW / "waterbird_complete95_forest2water2"  
 CUB_DIR = RAW / "CUB_200_2011"                                 
 SEG_DIR = RAW / "segmentations"                                
-PLACES_DIR = Path(os.environ.get("WB_PLACES_DIR", str(RAW / "places")))  
+PLACES_DIR = RAW / "places"
 
-OUT = WORK / "out"           
+OUT = WORK / "out"
 SPLITS_DIR = OUT / "splits"
 MASK_DIR = OUT / "masks"     
 SWAP_DIR = OUT / "swaps"     
 DONOR_DIR = OUT / "donors"    
 MANIFEST_DIR = OUT / "manifests"
 REPORT_DIR = OUT / "reports"
+FEATURES_DIR = OUT / "features"
 LINEAR_PROBE_REPORT_DIR = REPORT_DIR / "linear_probe"
-HEADS_DIR = OUT / "models" / "linear_probe"
-
-PUBLISH = Path(os.environ.get("WB_PUBLISH", "/content/drive/MyDrive/wb_project/data"))
-FEATURES_DIR = Path(os.environ.get("WB_FEATURES", "/content/drive/MyDrive/wb_project/features"))
-METADATA_DIR = Path(__file__).resolve().parent / "metadata"
+HEADS_DIR = OUT / "models"
 
 SEEDS = {
     "v_sp": 101,         
