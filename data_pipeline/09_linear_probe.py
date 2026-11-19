@@ -1,6 +1,5 @@
 import argparse
 from dataclasses import asdict, dataclass
-import json
 import pickle
 
 import numpy as np
@@ -8,6 +7,7 @@ from sklearn.linear_model import LogisticRegression
 
 
 import config as C
+from wbcommon import write_json
 from dataset import (
     AUGMENTATIONS,
     BALANCE_SCHEMES,
@@ -55,10 +55,12 @@ def fit_model(x_train, y_train, config, sample_weight=None):
     )
 
     model.fit(x_train, y_train, sample_weight=sample_weight)
+    
     return model
 
 def jtt_sample_weights(x_train, y_train, config, lambda_up=C.JTT_LAMBDA_UP):
-    # Train an unweighted base model to identify examples JTT should emphasize
+    # Since the base model is the same as fitted heads from the initial stage,
+    # you could optimize this by reusing those heads
     base_model = fit_model(x_train, y_train, config)
     errors = base_model.predict(x_train) != y_train
 
@@ -70,7 +72,6 @@ def jtt_sample_weights(x_train, y_train, config, lambda_up=C.JTT_LAMBDA_UP):
 def evaluate_design_wga(model, design_features):
     predictions = model.predict(design_features["probe_features"])
     groups = group_accuracies(design_features["y"], predictions, design_features["groups"])
-    
 
     return worst_group_accuracy(groups)
 
@@ -89,6 +90,7 @@ def load_design_features(encoder, representation, group_map):
     features["groups"] = np.array(
         [group_map[int(i)] for i in features["img_ids"]]
     )
+    
     return features
 
 def run_stage(
@@ -156,7 +158,7 @@ def run_candidate_stages(encoder):
     if execute("W2", final_design, C.REGULARIZATION, "final", jtt_sample_weights):
         return candidates
 
-    # Load intermediate features only when all final-feature stages fail
+    # Load intermediate features as last stage
     intermediate_design = load_design_features(encoder, "intermediate", group_map)
     execute("W3", intermediate_design, C.REGULARIZATION, "intermediate", None)
 
@@ -175,25 +177,16 @@ def save_head_bundle(encoder, candidates):
             pickle.dump(row["model"], handle)
 
         manifest_candidates.append({
-            "index": index,
             "model": model_name,
             **asdict(row["config"]),
         })
 
     manifest_path = head_manifest_path(encoder)
-    manifest_path.write_text(json.dumps({
-        "encoder": encoder,
-        "candidates": manifest_candidates,
-    }, indent=2) + "\n")
-
-    # Free in-memory model instances
-    for row in candidates:
-        row.pop("model", None)
+    write_json(manifest_candidates, manifest_path)
 
 def fit_encoder(encoder):
     candidates = run_candidate_stages(encoder)
     save_head_bundle(encoder, candidates)
-    return candidates
 
 def main():
     parser = argparse.ArgumentParser()

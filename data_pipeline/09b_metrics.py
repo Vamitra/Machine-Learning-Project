@@ -6,10 +6,10 @@ import pandas as pd
 from sklearn.metrics import accuracy_score, balanced_accuracy_score, roc_auc_score
 
 import config as C
+from wbcommon import write_json
 from dataset import (
     ENCODERS,
     PROBE_EVAL_SPLITS,
-    head_manifest_path,
     load_eval_features,
     load_group_map,
     load_head_bundle,
@@ -102,6 +102,7 @@ def load_eval_splits(encoder, representation, group_map):
 def load_eval_splits_by_representation(encoder, candidates):
     representations = tuple(dict.fromkeys(c["representation"] for c in candidates))
     group_map = load_group_map()
+    
     return {
         rep: load_eval_splits(encoder, rep, group_map)
         for rep in representations
@@ -137,30 +138,12 @@ def summarize_stages(candidates):
     return stages
 
 
-def build_evaluated_manifest(encoder, candidates, stages):
-    manifest_path = head_manifest_path(encoder)
-    
-    if not manifest_path.exists():
-        raise FileNotFoundError(f"Head manifest not found: {manifest_path}")
-
-    manifest_data = json.loads(manifest_path.read_text())
-    metrics_by_index = {c["index"]: c["metrics"] for c in candidates}
-
-    for entry in manifest_data.get("candidates", []):
-        idx = entry.get("index")
-        if idx in metrics_by_index:
-            entry["metrics"] = metrics_by_index[idx]
-
-    manifest_data["stages"] = stages
-    return manifest_data
-
-
 def _build_candidate_rows(candidates):
     candidate_rows = []
 
-    for row in candidates:
+    for index, row in enumerate(candidates):
         candidate_rows.append({
-            "index": row["index"],
+            "index": index,
             "pool": row["pool"],
             "augmentation": row["augmentation"],
             "balance": row["balance"],
@@ -174,29 +157,30 @@ def _build_candidate_rows(candidates):
     return candidate_rows
 
 
-def save_reports(encoder, candidates, pool_summaries, manifest_data):
+def save_reports(encoder, candidates, pool_summaries, evaluated_heads):
     out_dir = C.LINEAR_PROBE_REPORT_DIR / encoder
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    (out_dir / "manifest.json").write_text(json.dumps(manifest_data, indent=2) + "\n")
+    write_json(evaluated_heads, out_dir / "heads.json")
     candidate_rows = _build_candidate_rows(candidates)
     pd.DataFrame(candidate_rows).to_csv(out_dir / "candidates.csv", index=False)
     pd.DataFrame(pool_summaries).to_csv(out_dir / "pool_summary.csv", index=False)
 
 
 def evaluate_cached_heads(encoder):
-    candidates, _ = load_head_bundle(encoder)
+    candidates = load_head_bundle(encoder)
 
     if not candidates:
         raise ValueError(f"No cached heads found for encoder '{encoder}'")
 
     eval_splits_by_rep = load_eval_splits_by_representation(encoder, candidates)
     evaluate_candidates(candidates, eval_splits_by_rep)
-    stages = summarize_stages(candidates)
-    pool_summaries = [dict(summary, encoder=encoder) for summary in stages]
+    pool_summaries = summarize_stages(candidates)
 
-    manifest_data = build_evaluated_manifest(encoder, candidates, stages)
-    save_reports(encoder, candidates, pool_summaries, manifest_data)
+    for cand in candidates:
+        del cand["model"]
+        
+    save_reports(encoder, candidates, pool_summaries, candidates)
 
 
 def main():

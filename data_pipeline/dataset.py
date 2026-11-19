@@ -1,3 +1,5 @@
+import json
+import pickle
 
 import numpy as np
 import pandas as pd
@@ -139,6 +141,23 @@ def load_eval_features(encoder, splits, representations=REPRESENTATIONS):
             results[name] = slice_split_features(raw, subset=subset, representations=representations)
 
     return results[splits] if single_split else results
+
+
+def load_head_bundle(encoder):
+    """Load candidate heads persisted by 09_linear_probe.py."""
+    manifest_path = head_manifest_path(encoder)
+    
+    if not manifest_path.exists():
+        raise FileNotFoundError(f"Saved heads not found: {manifest_path}.")
+
+    manifest = json.loads(manifest_path.read_text())
+    head_dir = head_dir_path(encoder)
+
+    for entry in manifest:
+        with (head_dir / entry["model"]).open("rb") as handle:
+            entry["model"] = pickle.load(handle)
+
+    return manifest
 
 
 def head_manifest_path(encoder):
