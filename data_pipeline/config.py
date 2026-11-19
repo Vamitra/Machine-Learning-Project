@@ -78,8 +78,19 @@ DELTA = 0.01
 MIN_ACC_SPREAD = 0.10
 MIN_NEAR_BEST = 3
 
+# Audit configuration
 AUDIT_SPLIT = "val_bal"
 AUDIT_MASK_TYPE = "reference"
+PROBABILITY_EPSILON = 1e-12
+BOOTSTRAP_ROUNDS = 1000
+CONFIDENCE_LEVEL = 0.95
+BOOTSTRAP_SEED = 42
+
+EIIL_NUM_STEPS = 300
+EIIL_LR = 0.01
+EIIL_SEED = 42
+
+TEMPERATURES = (0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0)
 
 
 def all_extract_categories():

@@ -26,6 +26,9 @@ CANDIDATE_META_KEYS = ("pool", "augmentation", "balance", "regularization", "rep
 BALANCE_SCHEMES = ("none", "balanced", "sqrt_balanced")
 AUGMENTATIONS = ("none", "reference", "sam")
 PROBE_EVAL_SPLITS = ("val_bal", "val_sp", "test_D")
+VAL_SPLITS = ("val_bal", "val_sp")
+AUDIT_MASK_TYPES = ("reference", "sam")
+SELECTOR_NAMES = ("audit", "audit_js", "acc", "bal", "wc", "swap", "env", "mask", "wga")
 
 
 class WaterbirdsImages:
@@ -143,6 +146,31 @@ def load_eval_features(encoder, splits, representations=REPRESENTATIONS):
     return results[splits] if single_split else results
 
 
+def load_val_and_swap_features(encoder, val_split, audit_mask_type, representations=REPRESENTATIONS):
+    """Load validation and swapped audit features once, with precomputed swap-to-original indices."""
+    parent, subset = EVAL_PARENTS[val_split]
+    orig_npz = load_features(encoder, "original", parent)
+    swap_npz = load_features(encoder, f"swap_{audit_mask_type}", parent)
+
+    original = slice_split_features(orig_npz, subset=subset, representations=representations)
+    swapped = slice_split_features(swap_npz, subset=subset, representations=representations)
+
+    orig_idx_by_rep = {}
+    
+    for rep in representations:
+        id_to_idx = {int(img_id): idx for idx, img_id in enumerate(original[rep]["img_ids"])}
+        
+        try:
+            orig_idx_by_rep[rep] = np.array(
+                [id_to_idx[int(img_id)] for img_id in swapped[rep]["img_ids"]],
+                dtype=int,
+            )
+        except KeyError as error:
+            raise ValueError("Audit swaps contain an unknown validation img_id") from error
+
+    return original, swapped, orig_idx_by_rep
+
+
 def load_head_bundle(encoder):
     """Load candidate heads persisted by 09_linear_probe.py."""
     manifest_path = head_manifest_path(encoder)
@@ -177,3 +205,8 @@ def load_group_map():
         raise FileNotFoundError(f"Missing evaluation groups file: {groups_path}")
     df = pd.read_csv(groups_path)[["img_id", "group"]]
     return dict(zip(df["img_id"], df["group"]))
+
+
+def candidate_meta(cand):
+    """Extract standard metadata fields from a candidate model dictionary."""
+    return {k: cand.get(k) for k in CANDIDATE_META_KEYS}
