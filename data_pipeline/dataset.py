@@ -171,14 +171,21 @@ def load_val_and_swap_features(encoder, val_split, audit_mask_type, representati
     return original, swapped, orig_idx_by_rep
 
 
-def load_head_bundle(encoder):
-    """Load candidate heads persisted by 09_linear_probe.py."""
+def load_head_bundle(encoder, pool=None):
+    """Load candidate heads persisted by 09_linear_probe.py, optionally filtered by pool."""
     manifest_path = head_manifest_path(encoder)
     
     if not manifest_path.exists():
         raise FileNotFoundError(f"Saved heads not found: {manifest_path}.")
 
     manifest = json.loads(manifest_path.read_text())
+    
+    if pool is not None:
+        manifest = [entry for entry in manifest if entry.get("pool") == pool]
+        
+        if not manifest:
+            raise ValueError(f"No candidates found for pool '{pool}' in {manifest_path}.")
+
     head_dir = head_dir_path(encoder)
 
     for entry in manifest:

@@ -642,13 +642,14 @@ def run_audit_and_outcome(
     encoder: str,
     val_split: str = C.AUDIT_SPLIT,
     audit_mask_type: str = C.AUDIT_MASK_TYPE,
+    pool: Optional[str] = C.AUDIT_CANDIDATE_POOL,
     delta: float = C.DELTA,
     eval_seed: Optional[int] = None,
     n_bootstraps: int = C.BOOTSTRAP_ROUNDS,
     ci: float = C.CONFIDENCE_LEVEL,
 ) -> Dict[str, Any]:
     """Run validation auditing, candidate selection, and held-out E1/E2 outcome evaluation."""
-    candidates = load_head_bundle(encoder)
+    candidates = load_head_bundle(encoder, pool=pool)
     representations = tuple(dict.fromkeys(c["representation"] for c in candidates))
     group_map = load_group_map()
 
@@ -700,6 +701,7 @@ def run_audit_and_outcome(
         "encoder": encoder,
         "val_split": val_split,
         "audit_mask_type": audit_mask_type,
+        "pool": pool,
         "delta": float(delta),
     }
     summary = {
@@ -725,12 +727,14 @@ def main():
     parser.add_argument("--encoder", choices=ENCODERS, required=True)
     parser.add_argument("--val-split", choices=VAL_SPLITS, default=C.AUDIT_SPLIT)
     parser.add_argument("--audit-mask-type", choices=AUDIT_MASK_TYPES, default=C.AUDIT_MASK_TYPE)
+    parser.add_argument("--pool", default=C.AUDIT_CANDIDATE_POOL)
     args = parser.parse_args()
 
     run_audit_and_outcome(
         encoder=args.encoder,
         val_split=args.val_split,
         audit_mask_type=args.audit_mask_type,
+        pool=args.pool,
     )
 
 
