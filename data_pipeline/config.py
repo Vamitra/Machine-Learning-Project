@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 
+# Directories
 _DEFAULT_WORK = "/content/wb_work" if Path("/content").exists() else str(Path.home() / "wb_work")
 WORK = Path(os.environ.get("WB_WORK", _DEFAULT_WORK))
 
@@ -30,6 +31,7 @@ SEEDS = {
     "eval_halves": 606,
 }
 
+# Splits
 WB_PLACE_CATEGORIES = ["/b/bamboo_forest", "/f/forest/broadleaf", "/o/ocean", "/l/lake/natural"]
 BENCHMARK_JPEG_QUALITY = 75 
 EXPECTED_COUNTS = {
@@ -45,6 +47,7 @@ EXPECTED_COUNTS = {
 DESIGN_FRAC = 0.15
 EVAL_FRAC = 0.5
 
+# Masks
 MASK_THRESHOLD = 0.5
 VALIDATION_N = 52                
 VALIDATION_MAE_MAX = 3.0
@@ -61,6 +64,20 @@ BIRD_SCREEN_THRESHOLD = 0.3
 
 COPIES_PER_TRAIN_IMAGE = 2     
 SWAP_JPEG_QUALITY = 75          
+
+# Linear probe configuration
+REGULARIZATION = (1e-4, 1e-3, 1e-2, 1e-1, 1.0)
+WIDENED_REGULARIZATION = (1e-6, 1e-5, 10.0, 100.0, 1000.0)
+JTT_LAMBDA_UP = 10.0
+
+PROBE_MAX_ITER = 2000
+PROBE_SOLVER = "lbfgs"
+PROBE_RANDOM_STATE = SEEDS["design_eval"]
+
+DELTA = 0.01
+MIN_ACC_SPREAD = 0.10
+MIN_NEAR_BEST = 3
+
 AUDIT_SPLIT = "val_bal"
 AUDIT_MASK_TYPE = "reference"
 

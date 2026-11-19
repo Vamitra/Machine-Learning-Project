@@ -20,6 +20,10 @@ EXTRACT = {
     "swap_reference": ("train", "val_bal"),
     "swap_sam": ("train", "val_bal"),
 }
+CANDIDATE_META_KEYS = ("pool", "augmentation", "balance", "regularization", "representation")
+BALANCE_SCHEMES = ("none", "balanced", "sqrt_balanced")
+AUGMENTATIONS = ("none", "reference", "sam")
+PROBE_EVAL_SPLITS = ("val_bal", "val_sp", "test_D")
 
 
 class WaterbirdsImages:
@@ -63,14 +67,42 @@ def save_features(encoder, ds, final, intermediate=None):
     return p
 
 
-def load_features(encoder, variant, split, subset=None):
-    """subset: e.g. 'val_sp' or 'test_E' selects rows of the parent split by img_id."""
-    z = dict(np.load(feature_path(encoder, variant, split)))
+def load_features(encoder, variant, split):
+    """Load raw npz feature archive for an encoder, variant, and parent split."""
+    return dict(np.load(feature_path(encoder, variant, split)))
+
+
+def slice_split_features(raw_features, subset=None, representations=REPRESENTATIONS):
+    """Slice raw npz features to an optional split subset and build per-representation views."""
+    single_rep = isinstance(representations, str)
+    rep_list = (representations,) if single_rep else tuple(representations)
+
     if subset is not None:
         keep = pd.read_csv(C.SPLITS_DIR / f"{subset}.csv").img_id.to_numpy()
-        m = np.isin(z["img_ids"], keep)
-        z = {k: v[m] for k, v in z.items()}
-    return z
+        mask = np.isin(raw_features["img_ids"], keep)
+        img_ids = raw_features["img_ids"][mask]
+        y = raw_features["y"][mask].astype(int)
+        sliced = {
+            rep: {
+                "img_ids": img_ids,
+                "y": y,
+                "probe_features": raw_features[rep][mask],
+            }
+            for rep in rep_list
+        }
+    else:
+        img_ids = raw_features["img_ids"]
+        y = raw_features["y"].astype(int)
+        sliced = {
+            rep: {
+                "img_ids": img_ids,
+                "y": y,
+                "probe_features": raw_features[rep],
+            }
+            for rep in rep_list
+        }
+
+    return sliced[representations] if single_rep else sliced
 
 
 def load_train_features(encoder, augmentation, representation):
@@ -88,41 +120,25 @@ def load_train_features(encoder, augmentation, representation):
     )
 
 
-def load_eval_features(encoder, name, representation):
-    """Resolve the requested evaluation split and representation."""
-    parent, subset = EVAL_PARENTS[name]
-    features = load_features(encoder, "original", parent, subset=subset)
-    features["probe_features"] = features[representation]
+def load_eval_features(encoder, splits, representations=REPRESENTATIONS):
+    single_split = isinstance(splits, str)
+    split_names = [splits] if single_split else list(splits)
+
+    by_parent = {}
     
-    return features
+    for name in split_names:
+        parent, subset = EVAL_PARENTS[name]
+        by_parent.setdefault(parent, []).append((name, subset))
 
+    results = {}
+    
+    for parent, children in by_parent.items():
+        raw = load_features(encoder, "original", parent)
+        
+        for name, subset in children:
+            results[name] = slice_split_features(raw, subset=subset, representations=representations)
 
-def load_audit_features(encoder, mask_type):
-    """Load audit features for the original validation images and their masked swaps."""
-    original = {
-        representation: load_eval_features(
-            encoder, C.AUDIT_SPLIT, representation
-        )
-        for representation in REPRESENTATIONS
-    }
-
-    swapped = {
-        representation: load_features(
-            encoder, f"swap_{mask_type}", C.AUDIT_SPLIT
-        )
-        for representation in REPRESENTATIONS
-    }
-
-    for representation, features in swapped.items():
-        features["probe_features"] = features[representation]
-
-    return {
-        representation: {
-            "original": original[representation],
-            "swapped": swapped[representation],
-        }
-        for representation in REPRESENTATIONS
-    }
+    return results[splits] if single_split else results
 
 
 def head_manifest_path(encoder):
@@ -134,3 +150,11 @@ def head_dir_path(encoder):
     """Return the path to the directory containing candidate head models for an encoder."""
     return C.HEADS_DIR / encoder
 
+
+def load_group_map():
+    """Load img_id to group mapping from the evaluation groups assignment file."""
+    groups_path = C.SPLITS_DIR / "groups_EVAL_ONLY.csv"
+    if not groups_path.exists():
+        raise FileNotFoundError(f"Missing evaluation groups file: {groups_path}")
+    df = pd.read_csv(groups_path)[["img_id", "group"]]
+    return dict(zip(df["img_id"], df["group"]))
