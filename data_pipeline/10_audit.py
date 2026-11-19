@@ -4,8 +4,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
-from scipy.spatial.distance import jensenshannon
-from scipy.special import expit, softmax
+from scipy.special import expit, rel_entr, softmax
 from sklearn.metrics import accuracy_score, balanced_accuracy_score, zero_one_loss
 
 import config as C
@@ -93,8 +92,12 @@ def audit_metrics_from_probs(
     orig_safe /= orig_safe.sum(axis=1, keepdims=True)
     swap_safe /= swap_safe.sum(axis=1, keepdims=True)
 
-    # Scipy jensenshannon computes the JS distance (sqrt of JS divergence); square for divergence
-    js = jensenshannon(orig_safe, swap_safe, base=2, axis=1) ** 2
+    # Jensen-Shannon divergence (base 2): JS(p, q) = 0.5 * KL(p || m) + 0.5 * KL(q || m)
+    # Clip to zero to avoid negative values from floating-point roundoff when p ≈ q.
+    midpoint = (orig_safe + swap_safe) / 2.0
+    kl_orig = np.sum(rel_entr(orig_safe, midpoint), axis=1)
+    kl_swap = np.sum(rel_entr(swap_safe, midpoint), axis=1)
+    js = np.maximum((kl_orig + kl_swap) / (2.0 * np.log(2.0)), 0.0)
     
     return {"sflip": sflip, "sjs": float(np.mean(js))}
 
