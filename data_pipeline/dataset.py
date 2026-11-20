@@ -1,5 +1,6 @@
 import json
 import pickle
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -22,7 +23,7 @@ EXTRACT = {
     "swap_reference": ("train", "val_bal"),
     "swap_sam": ("train", "val_bal"),
 }
-CANDIDATE_META_KEYS = ("pool", "augmentation", "balance", "regularization", "representation")
+CANDIDATE_META_KEYS = ("augmentation", "balance", "regularization", "representation")
 BALANCE_SCHEMES = ("none", "balanced", "sqrt_balanced")
 AUGMENTATIONS = ("none", "reference", "sam")
 PROBE_EVAL_SPLITS = ("val_bal", "val_sp", "test_D")
@@ -54,6 +55,7 @@ class WaterbirdsImages:
 
     def __getitem__(self, i):
         img = Image.open(self.paths[i]).convert("RGB")
+
         return (self.transform(img) if self.transform else img), int(self.y[i]), i
 
 
@@ -69,6 +71,7 @@ def save_features(encoder, ds, final, intermediate=None):
     p.parent.mkdir(parents=True, exist_ok=True)
     extra = {} if intermediate is None else {"intermediate": np.asarray(intermediate, np.float32)}
     np.savez(p, ids=np.array(ds.ids), img_ids=ds.img_ids, y=ds.y, final=np.asarray(final, np.float32), **extra)
+
     return p
 
 
@@ -211,9 +214,65 @@ def load_group_map():
     if not groups_path.exists():
         raise FileNotFoundError(f"Missing evaluation groups file: {groups_path}")
     df = pd.read_csv(groups_path)[["img_id", "group"]]
+
     return dict(zip(df["img_id"], df["group"]))
 
 
 def candidate_meta(cand):
     """Extract standard metadata fields from a candidate model dictionary."""
     return {k: cand.get(k) for k in CANDIDATE_META_KEYS}
+
+
+def audit_selections_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
+    """Return path to candidate selections JSON from 10_audit.py."""
+    return C.LINEAR_PROBE_REPORT_DIR / encoder / f"{val_split}_{audit_mask_type}_selections.json"
+
+
+def load_selections(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
+    """Load selections JSON payload from 10_audit.py."""
+    path = audit_selections_path(encoder, val_split, audit_mask_type)
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Selections file not found: {path}. Run 10_audit.py first."
+        )
+
+    with path.open("r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    raw_selections = data["selections"]
+
+    selections_map = {
+        name: (
+            int(item["selected_index"]),
+            item["score_name"],
+            float(item["score_value"]),
+        )
+        for name, item in raw_selections.items()
+    }
+    
+    val_bal_accs = {
+        name: float(item.get("val_bal_acc", 0.0))
+        for name, item in raw_selections.items()
+    }
+
+    return selections_map, val_bal_accs
+
+
+def audit_eval_summary_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
+    """Return path to evaluation summary JSON from 11_heldout_eval.py."""
+    return C.LINEAR_PROBE_REPORT_DIR / encoder / f"{val_split}_{audit_mask_type}_eval_summary.json"
+
+
+def load_eval_summary(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
+    """Load evaluation summary JSON from 11_heldout_eval.py."""
+    path = audit_eval_summary_path(encoder, val_split, audit_mask_type)
+    
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Evaluation summary file not found: {path}. Run 11_heldout_eval.py first."
+        )
+
+    with path.open("r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    return data

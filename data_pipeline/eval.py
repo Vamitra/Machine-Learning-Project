@@ -1,8 +1,30 @@
+from dataclasses import dataclass
+from typing import Any, Dict, Optional
+
 import numpy as np
-from sklearn.metrics import accuracy_score
+from scipy.special import expit, rel_entr, softmax
+from sklearn.metrics import accuracy_score, zero_one_loss
+
+import config as C
 
 
-def group_accuracies(y_true, predictions, groups):
+@dataclass
+class EvalFeatures:
+    """Features, true labels, and image IDs for one split & representation."""
+    features: np.ndarray
+    y: np.ndarray
+    img_ids: np.ndarray
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "EvalFeatures":
+        return cls(
+            features=data["probe_features"],
+            y=data["y"].astype(int),
+            img_ids=data["img_ids"],
+        )
+
+
+def group_accuracies(y_true, predictions, groups) -> Dict[str, float]:
     y_true = np.asarray(y_true)
     predictions = np.asarray(predictions)
     groups = np.asarray(groups)
@@ -14,5 +36,61 @@ def group_accuracies(y_true, predictions, groups):
     }
 
 
-def worst_group_accuracy(group_scores):
+def worst_group_accuracy(group_scores: Dict[str, float]) -> float:
     return float(min(group_scores.values())) if group_scores else 0.0
+
+
+def scaled_logits_to_probs(logits: np.ndarray, tau: float) -> np.ndarray:
+    """Convert raw logits scaled by temperature tau > 0 into class probabilities."""
+    scaled = np.asarray(logits, dtype=np.float64) / float(tau)
+
+    if scaled.ndim == 1:
+        p1 = expit(scaled)
+        return np.stack([1.0 - p1, p1], axis=1)
+
+    return softmax(scaled, axis=1)
+
+
+def audit_metrics_from_probs(
+    orig_probs_for_swaps: np.ndarray,
+    swapped_probs: np.ndarray,
+    probability_epsilon: float = C.PROBABILITY_EPSILON,
+    orig_labels: Optional[np.ndarray] = None,
+    swapped_labels: Optional[np.ndarray] = None,
+) -> Dict[str, float]:
+    """Compute S_flip and S_JS from aligned original and swapped probability matrices."""
+    if orig_labels is None:
+        orig_labels = orig_probs_for_swaps.argmax(axis=1)
+
+    if swapped_labels is None:
+        swapped_labels = swapped_probs.argmax(axis=1)
+
+    sflip = float(zero_one_loss(orig_labels, swapped_labels))
+
+    orig_safe = np.clip(orig_probs_for_swaps, probability_epsilon, 1.0)
+    swap_safe = np.clip(swapped_probs, probability_epsilon, 1.0)
+    orig_safe /= orig_safe.sum(axis=1, keepdims=True)
+    swap_safe /= swap_safe.sum(axis=1, keepdims=True)
+
+    # Jensen-Shannon divergence (base 2): JS(p, q) = 0.5 * KL(p || m) + 0.5 * KL(q || m)
+    # Clip to zero to avoid negative values from floating-point roundoff when p ≈ q.
+    midpoint = (orig_safe + swap_safe) / 2.0
+    kl_orig = np.sum(rel_entr(orig_safe, midpoint), axis=1)
+    kl_swap = np.sum(rel_entr(swap_safe, midpoint), axis=1)
+    js = np.maximum((kl_orig + kl_swap) / (2.0 * np.log(2.0)), 0.0)
+
+    return {"sflip": sflip, "sjs": float(np.mean(js))}
+
+
+def evaluate_on_split(
+    candidate: Dict[str, Any],
+    features: EvalFeatures,
+    groups: np.ndarray,
+) -> Dict[str, Any]:
+    """Evaluate a candidate on an evaluation split with precomputed groups."""
+    preds = candidate["model"].predict(features.features)
+    grps = group_accuracies(features.y, preds, groups)
+    wga = worst_group_accuracy(grps)
+    correct = (preds == features.y).astype(float)
+    
+    return {"wga": wga, "group_accuracies": grps, "correct": correct}
