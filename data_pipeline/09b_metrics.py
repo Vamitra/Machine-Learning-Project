@@ -158,7 +158,7 @@ def _build_candidate_rows(candidates):
 
 
 def save_reports(encoder, candidates, pool_summaries, evaluated_heads):
-    out_dir = C.LINEAR_PROBE_REPORT_DIR / encoder
+    out_dir = C.REPORT_DIR / encoder
     out_dir.mkdir(parents=True, exist_ok=True)
 
     write_json(evaluated_heads, out_dir / "heads.json")

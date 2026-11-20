@@ -199,7 +199,7 @@ def save_heldout_reports(
     selector_results: List[Dict[str, Any]],
 ) -> Tuple[Path, Path]:
     """Persist selector regret table and evaluation summary JSON."""
-    out_dir = C.LINEAR_PROBE_REPORT_DIR / encoder
+    out_dir = C.REPORT_DIR / encoder
     out_dir.mkdir(parents=True, exist_ok=True)
 
     regret_path = out_dir / f"{stem}_selector_regret.csv"

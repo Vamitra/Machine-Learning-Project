@@ -225,7 +225,7 @@ def candidate_meta(cand):
 
 def audit_selections_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
     """Return path to candidate selections JSON from 10_audit.py."""
-    return C.LINEAR_PROBE_REPORT_DIR / encoder / f"{val_split}_{audit_mask_type}_selections.json"
+    return C.REPORT_DIR / encoder / f"{val_split}_{audit_mask_type}_selections.json"
 
 
 def load_selections(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
@@ -260,7 +260,7 @@ def load_selections(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MA
 
 def audit_eval_summary_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
     """Return path to evaluation summary JSON from 11_heldout_eval.py."""
-    return C.LINEAR_PROBE_REPORT_DIR / encoder / f"{val_split}_{audit_mask_type}_eval_summary.json"
+    return C.REPORT_DIR / encoder / f"{val_split}_{audit_mask_type}_eval_summary.json"
 
 
 def load_eval_summary(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):

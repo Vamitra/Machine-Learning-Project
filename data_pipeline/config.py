@@ -19,7 +19,6 @@ DONOR_DIR = OUT / "donors"
 MANIFEST_DIR = OUT / "manifests"
 REPORT_DIR = OUT / "reports"
 FEATURES_DIR = OUT / "features"
-LINEAR_PROBE_REPORT_DIR = REPORT_DIR / "linear_probe"
 HEADS_DIR = OUT / "models"
 
 SEEDS = {

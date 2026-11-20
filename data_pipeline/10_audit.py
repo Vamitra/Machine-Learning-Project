@@ -300,7 +300,7 @@ def save_audit_reports(
     selections: Dict[str, Tuple[int, str, float]],
 ) -> Tuple[Path, Path]:
     """Persist per-candidate audit table and selector decisions JSON."""
-    out_dir = C.LINEAR_PROBE_REPORT_DIR / encoder
+    out_dir = C.REPORT_DIR / encoder
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = f"{config['val_split']}_{config['audit_mask_type']}"
 

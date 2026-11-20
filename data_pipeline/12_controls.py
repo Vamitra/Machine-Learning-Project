@@ -131,7 +131,7 @@ def save_controls_reports(
     eval_summary: Dict[str, Any],
 ) -> Tuple[Path, Path]:
     """Persist control results JSON and the complete unified summary JSON."""
-    out_dir = C.LINEAR_PROBE_REPORT_DIR / encoder
+    out_dir = C.REPORT_DIR / encoder
     out_dir.mkdir(parents=True, exist_ok=True)
 
     controls_path = out_dir / f"{stem}_controls.json"
