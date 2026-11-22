@@ -83,8 +83,7 @@ def infer_environments_eiil(
         g2 = ((1.0 - q) * g_tensor).sum() / ((1.0 - q).sum() + 1e-6)
         irm_penalty = g1**2 + g2**2
 
-        entropy = -(q * torch.log(q + 1e-8) + (1.0 - q) * torch.log(1.0 - q + 1e-8)).mean()
-        loss = -irm_penalty - 0.1 * entropy
+        loss = -irm_penalty
         loss.backward()
         optimizer.step()
 

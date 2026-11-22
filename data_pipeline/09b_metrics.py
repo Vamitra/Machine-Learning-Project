@@ -1,5 +1,4 @@
 import argparse
-import json
 
 import numpy as np
 import pandas as pd
@@ -83,10 +82,10 @@ def diversity_summary(candidates, delta=C.DELTA):
 
 
 def gate_passes(summary, min_acc_spread=C.MIN_ACC_SPREAD, min_near_best=C.MIN_NEAR_BEST):
-    # Check whether design-split WGA diversity and coverage criteria were satisfied
+    # Check whether design-split WGA diversity and val_bal coverage criteria were satisfied
     return (
         summary["test_D_wga_range"] >= min_acc_spread
-        and summary["F_delta_test_D"] >= min_near_best
+        and summary["F_delta_val_bal"] >= min_near_best
     )
 
 
