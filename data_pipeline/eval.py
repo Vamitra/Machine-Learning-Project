@@ -32,17 +32,16 @@ def group_accuracies(y_true, predictions, groups) -> Dict[str, float]:
     return {
         str(int(g)): float(accuracy_score(y_true[groups == g], predictions[groups == g]))
         for g in sorted(np.unique(groups))
-        if np.any(groups == g)
     }
 
 
 def worst_group_accuracy(group_scores: Dict[str, float]) -> float:
-    return float(min(group_scores.values())) if group_scores else 0.0
+    return min(group_scores.values())
 
 
 def scaled_logits_to_probs(logits: np.ndarray, tau: float) -> np.ndarray:
     """Convert raw logits scaled by temperature tau > 0 into class probabilities."""
-    scaled = np.asarray(logits, dtype=np.float64) / float(tau)
+    scaled = np.asarray(logits, dtype=np.float64) / tau
 
     if scaled.ndim == 1:
         p1 = expit(scaled)

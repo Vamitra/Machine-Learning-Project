@@ -4,6 +4,7 @@ import pickle
 
 import numpy as np
 from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import balanced_accuracy_score
 
 
 import config as C
@@ -75,10 +76,20 @@ def evaluate_design_wga(model, design_features):
 
     return worst_group_accuracy(groups)
 
-def gate_passes(wga_values, delta=C.DELTA, min_acc_spread=C.MIN_ACC_SPREAD, min_near_best=C.MIN_NEAR_BEST):
+def evaluate_val_bal_acc(model, val_bal_features):
+    predictions = model.predict(val_bal_features["probe_features"])
+    return float(balanced_accuracy_score(val_bal_features["y"].astype(int), predictions))
+
+def gate_passes(
+    wga_values,
+    val_bal_values,
+    delta=C.DELTA,
+    min_acc_spread=C.MIN_ACC_SPREAD,
+    min_near_best=C.MIN_NEAR_BEST,
+):
     wga_range = max(wga_values) - min(wga_values)
-    best = max(wga_values)
-    near_best = sum(best - val <= delta for val in wga_values)
+    best = max(val_bal_values)
+    near_best = sum(best - val <= delta for val in val_bal_values)
 
     return (
         wga_range >= min_acc_spread
@@ -97,13 +108,15 @@ def run_stage(
     encoder,
     name,
     design_features,
+    val_bal_features,
     regularizations,
     representation,
     sample_weight_fn,
 ):
-    # Enumerate the stage grid, fit each candidate, and evaluate design WGA for diversity gating
+    # Enumerate the stage grid, fit each candidate, and evaluate design WGA and val_bal balanced accuracy for diversity gating
     stage_candidates = []
     wga_values = []
+    val_bal_values = []
 
     for augmentation in AUGMENTATIONS:
         x_train, y_train = load_train_features(
@@ -131,18 +144,27 @@ def run_stage(
                 })
                 wga = evaluate_design_wga(model, design_features)
                 wga_values.append(wga)
+                val_bal_acc = evaluate_val_bal_acc(model, val_bal_features)
+                val_bal_values.append(val_bal_acc)
 
-    passed = gate_passes(wga_values)
+    passed = gate_passes(wga_values, val_bal_values)
     return stage_candidates, passed
 
 def run_candidate_stages(encoder):
     # Keep all candidates from stages evaluated before the diversity gate passes
     candidates = []
     group_map = load_group_map()
+    val_bal_by_rep = load_eval_features(encoder, "val_bal")
 
     def execute(name, design_features, regularizations, representation, sample_weight_fn):
         stage_candidates, passed = run_stage(
-            encoder, name, design_features, regularizations, representation, sample_weight_fn
+            encoder,
+            name,
+            design_features,
+            val_bal_by_rep[representation],
+            regularizations,
+            representation,
+            sample_weight_fn,
         )
         candidates.extend(stage_candidates)
         return passed
