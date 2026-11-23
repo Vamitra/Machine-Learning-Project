@@ -19,7 +19,7 @@ from dataset import (
     load_group_map,
     load_train_features,
 )
-from eval import group_accuracies, worst_group_accuracy
+from eval import gate_passes, group_accuracies, worst_group_accuracy
 
 @dataclass(frozen=True)
 class ProbeConfig:
@@ -80,21 +80,16 @@ def evaluate_val_bal_acc(model, val_bal_features):
     predictions = model.predict(val_bal_features["probe_features"])
     return float(balanced_accuracy_score(val_bal_features["y"].astype(int), predictions))
 
-def gate_passes(
+def compute_diversity_metrics(
     wga_values,
     val_bal_values,
     delta=C.DELTA,
-    min_acc_spread=C.MIN_ACC_SPREAD,
-    min_near_best=C.MIN_NEAR_BEST,
 ):
     wga_range = max(wga_values) - min(wga_values)
     best = max(val_bal_values)
     near_best = sum(best - val <= delta for val in val_bal_values)
 
-    return (
-        wga_range >= min_acc_spread
-        and near_best >= min_near_best
-    )
+    return wga_range, near_best
 
 def load_design_features(encoder, representation, group_map):
     features = load_eval_features(encoder, "test_D", representation)
@@ -147,7 +142,8 @@ def run_stage(
                 val_bal_acc = evaluate_val_bal_acc(model, val_bal_features)
                 val_bal_values.append(val_bal_acc)
 
-    passed = gate_passes(wga_values, val_bal_values)
+    wga_range, near_best = compute_diversity_metrics(wga_values, val_bal_values)
+    passed = gate_passes(wga_range, near_best)
     return stage_candidates, passed
 
 def run_candidate_stages(encoder):

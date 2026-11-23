@@ -39,6 +39,19 @@ def worst_group_accuracy(group_scores: Dict[str, float]) -> float:
     return min(group_scores.values())
 
 
+def gate_passes(
+    wga_range: float,
+    near_best: int,
+    min_acc_spread: float = C.MIN_ACC_SPREAD,
+    min_near_best: int = C.MIN_NEAR_BEST,
+) -> bool:
+    """Check whether design-split WGA diversity and coverage criteria were satisfied."""
+    return (
+        wga_range >= min_acc_spread
+        and near_best >= min_near_best
+    )
+
+
 def scaled_logits_to_probs(logits: np.ndarray, tau: float) -> np.ndarray:
     """Convert raw logits scaled by temperature tau > 0 into class probabilities."""
     scaled = np.asarray(logits, dtype=np.float64) / tau

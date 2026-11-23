@@ -13,7 +13,7 @@ from dataset import (
     load_group_map,
     load_head_bundle,
 )
-from eval import group_accuracies, worst_group_accuracy
+from eval import gate_passes, group_accuracies, worst_group_accuracy
 
 
 def evaluate(model, features, include_group_metrics=False):
@@ -81,14 +81,6 @@ def diversity_summary(candidates, delta=C.DELTA):
     return summary
 
 
-def gate_passes(summary, min_acc_spread=C.MIN_ACC_SPREAD, min_near_best=C.MIN_NEAR_BEST):
-    # Check whether design-split WGA diversity and val_bal coverage criteria were satisfied
-    return (
-        summary["test_D_wga_range"] >= min_acc_spread
-        and summary["F_delta_val_bal"] >= min_near_best
-    )
-
-
 def load_eval_splits(encoder, representation, group_map):
     eval_splits = load_eval_features(encoder, PROBE_EVAL_SPLITS, representation)
     eval_splits["test_D"]["groups"] = np.array(
@@ -130,7 +122,10 @@ def summarize_stages(candidates):
         summary = diversity_summary(stage_candidates, C.DELTA)
         summary["widening_step"] = name
         summary["gate_passed"] = gate_passes(
-            summary, C.MIN_ACC_SPREAD, C.MIN_NEAR_BEST
+            summary["test_D_wga_range"],
+            summary["F_delta_val_bal"],
+            C.MIN_ACC_SPREAD,
+            C.MIN_NEAR_BEST,
         )
         stages.append(summary)
 
