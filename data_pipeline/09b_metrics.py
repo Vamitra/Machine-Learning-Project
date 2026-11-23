@@ -132,32 +132,11 @@ def summarize_stages(candidates):
     return stages
 
 
-def _build_candidate_rows(candidates):
-    candidate_rows = []
-
-    for index, row in enumerate(candidates):
-        candidate_rows.append({
-            "index": index,
-            "pool": row["pool"],
-            "augmentation": row["augmentation"],
-            "balance": row["balance"],
-            "regularization": row["regularization"],
-            "representation": row["representation"],
-            "val_bal_acc_bal": row["metrics"]["val_bal"]["balanced_accuracy"],
-            "val_sp_acc_bal": row["metrics"]["val_sp"]["balanced_accuracy"],
-            "test_D_wga": row["metrics"]["test_D"]["wga"],
-        })
-
-    return candidate_rows
-
-
-def save_reports(encoder, candidates, pool_summaries, evaluated_heads):
+def save_reports(encoder, pool_summaries, evaluated_heads):
     out_dir = C.REPORT_DIR / encoder
     out_dir.mkdir(parents=True, exist_ok=True)
 
     write_json(evaluated_heads, out_dir / "heads.json")
-    candidate_rows = _build_candidate_rows(candidates)
-    pd.DataFrame(candidate_rows).to_csv(out_dir / "candidates.csv", index=False)
     pd.DataFrame(pool_summaries).to_csv(out_dir / "pool_summary.csv", index=False)
 
 
@@ -174,7 +153,7 @@ def evaluate_cached_heads(encoder):
     for cand in candidates:
         del cand["model"]
         
-    save_reports(encoder, candidates, pool_summaries, candidates)
+    save_reports(encoder, pool_summaries, candidates)
 
 
 def main():
