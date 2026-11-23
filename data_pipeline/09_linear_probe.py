@@ -59,10 +59,7 @@ def fit_model(x_train, y_train, config, sample_weight=None):
     
     return model
 
-def jtt_sample_weights(x_train, y_train, config, lambda_up=C.JTT_LAMBDA_UP):
-    # Since the base model is the same as fitted heads from the initial stage,
-    # you could optimize this by reusing those heads
-    base_model = fit_model(x_train, y_train, config)
+def jtt_sample_weights(x_train, y_train, base_model, lambda_up=C.JTT_LAMBDA_UP):
     errors = base_model.predict(x_train) != y_train
 
     weights = np.ones(len(y_train), dtype=np.float64)
@@ -170,10 +167,21 @@ def run_candidate_stages(encoder):
     if execute("initial", final_design, C.REGULARIZATION, "final", None):
         return candidates
 
+    # Store the initial heads for W2 sample weighting
+    initial_heads = {
+        (c["config"].augmentation, c["config"].balance, c["config"].regularization): c["model"]
+        for c in candidates
+    }
+
     if execute("W1", final_design, C.WIDENED_REGULARIZATION, "final", None):
         return candidates
 
-    if execute("W2", final_design, C.REGULARIZATION, "final", jtt_sample_weights):
+    def w2_sample_weights(x_train, y_train, config):
+        base_model = initial_heads[(config.augmentation, config.balance, config.regularization)]
+        
+        return jtt_sample_weights(x_train, y_train, base_model)
+
+    if execute("W2", final_design, C.REGULARIZATION, "final", w2_sample_weights):
         return candidates
 
     # Load intermediate features as last stage
