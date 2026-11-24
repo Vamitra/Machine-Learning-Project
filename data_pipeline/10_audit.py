@@ -14,7 +14,6 @@ from dataset import (
     VAL_SPLITS,
     AUDIT_MASK_TYPES,
     ENCODERS,
-    candidate_meta,
     load_group_map,
     load_head_bundle,
     load_val_and_swap_features,
@@ -276,7 +275,7 @@ def _build_candidate_rows(
     for cand, m in zip(candidates, sel_metrics):
         candidate_rows.append({
             "index": m["index"],
-            **candidate_meta(cand),
+            **cand,
             "val_acc": m["acc"],
             "val_bal_acc": m["bal_acc"],
             "worst_class_acc": m["worst_class_acc"],
@@ -304,6 +303,10 @@ def save_audit_reports(
     stem = f"{config['val_split']}_{config['audit_mask_type']}"
 
     candidates_path = out_dir / f"{stem}_candidates.csv"
+
+    for cand in candidates:
+        del cand["model"]
+
     candidate_rows = _build_candidate_rows(candidates, sel_metrics, config)
     pd.DataFrame(candidate_rows).to_csv(candidates_path, index=False)
 
@@ -315,7 +318,7 @@ def save_audit_reports(
                 "score_name": score_name,
                 "score_value": float(score_value),
                 "val_bal_acc": float(sel_metrics[sel_idx]["bal_acc"]),
-                "candidate": candidate_meta(candidates[sel_idx]),
+                "candidate": candidates[sel_idx],
             }
             for s_name, (sel_idx, score_name, score_value) in selections.items()
         },

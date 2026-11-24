@@ -23,7 +23,6 @@ EXTRACT = {
     "swap_reference": ("train", "val_bal"),
     "swap_sam": ("train", "val_bal"),
 }
-CANDIDATE_META_KEYS = ("augmentation", "balance", "regularization", "representation")
 BALANCE_SCHEMES = ("none", "balanced", "sqrt_balanced")
 AUGMENTATIONS = ("none", "reference", "sam")
 PROBE_EVAL_SPLITS = ("val_bal", "val_sp", "test_D")
@@ -216,11 +215,6 @@ def load_group_map():
     df = pd.read_csv(groups_path)[["img_id", "group"]]
 
     return dict(zip(df["img_id"], df["group"]))
-
-
-def candidate_meta(cand):
-    """Extract standard metadata fields from a candidate model dictionary."""
-    return {k: cand.get(k) for k in CANDIDATE_META_KEYS}
 
 
 def audit_selections_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):

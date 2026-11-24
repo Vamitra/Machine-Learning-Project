@@ -13,7 +13,6 @@ from dataset import (
     AUDIT_MASK_TYPES,
     ENCODERS,
     SELECTOR_NAMES,
-    candidate_meta,
     load_eval_features,
     load_group_map,
     load_head_bundle,
@@ -148,9 +147,12 @@ def evaluate_selector_outcomes(
 
     ref_e2 = get_e2_eval(f_star_idx)
 
+    for cand in candidates:
+        del cand["model"]
+
     ref_summary = {
         "index": int(f_star_idx),
-        **candidate_meta(f_star),
+        **f_star,
         "wga_e1": e1_results[f_star_idx]["wga"],
         "wga_e2": ref_e2["wga"],
         "group_accuracies_e1": e1_results[f_star_idx]["group_accuracies"],
@@ -178,7 +180,7 @@ def evaluate_selector_outcomes(
         selector_results.append({
             "selector": s_name,
             "selected_index": int(sel_idx),
-            **candidate_meta(cand),
+            **cand,
             "score_name": score_name,
             "score_value": score_value,
             "val_bal_acc": float(val_bal_acc_by_sel.get(s_name, 0.0)),
