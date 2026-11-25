@@ -16,6 +16,7 @@ from dataset import (
     load_eval_features,
     load_group_map,
     load_head_bundle,
+    load_selection_mask_counts,
     load_selections,
     report_dir_path,
 )
@@ -128,6 +129,7 @@ def evaluate_selector_outcomes(
     candidates: List[Dict[str, Any]],
     selections: Dict[str, Tuple[int, str, float]],
     val_bal_acc_by_sel: Dict[str, float],
+    mask_counts: Dict[str, int],
     heldout: HeldOutContext,
     f_star_idx: int,
     f_star: Dict[str, Any],
@@ -182,6 +184,7 @@ def evaluate_selector_outcomes(
             "score_name": score_name,
             "score_value": score_value,
             "val_bal_acc": float(val_bal_acc_by_sel.get(s_name, 0.0)),
+            "mask_count": int(mask_counts[s_name]),
             "wga_e2": sel_e2["wga"],
             "group_accuracies_e2": sel_e2["group_accuracies"],
             "regret": regret,
@@ -194,6 +197,7 @@ def evaluate_selector_outcomes(
 def save_heldout_reports(
     encoder: str,
     config: Dict[str, Any],
+    pool_mask_count: int,
     ref_summary: Dict[str, Any],
     selector_results: List[Dict[str, Any]],
 ) -> Tuple[Path, Path]:
@@ -210,6 +214,7 @@ def save_heldout_reports(
 
     summary_payload = {
         **config,
+        "pool_mask_count": int(pool_mask_count),
         "reference_candidate": ref_summary,
         "selectors": selector_results,
     }
@@ -229,6 +234,9 @@ def run_heldout_eval(
     selections, val_bal_acc_by_sel = load_selections(
         encoder=encoder, val_split=val_split, audit_mask_type=audit_mask_type
     )
+    mask_counts, pool_mask_count = load_selection_mask_counts(
+        encoder=encoder, val_split=val_split, audit_mask_type=audit_mask_type
+    )
 
     representations = tuple(dict.fromkeys(c["config"].representation for c in candidates))
     group_map = load_group_map()
@@ -244,6 +252,7 @@ def run_heldout_eval(
         candidates=candidates,
         selections=selections,
         val_bal_acc_by_sel=val_bal_acc_by_sel,
+        mask_counts=mask_counts,
         heldout=heldout,
         f_star_idx=f_star_idx,
         f_star=f_star,
@@ -258,12 +267,14 @@ def run_heldout_eval(
     save_heldout_reports(
         encoder=encoder,
         config=config,
+        pool_mask_count=pool_mask_count,
         ref_summary=ref_summary,
         selector_results=selector_results,
     )
 
     return {
         "config": config,
+        "pool_mask_count": int(pool_mask_count),
         "reference_candidate": ref_summary,
         "selectors": selector_results,
         "ref_e2": ref_e2,

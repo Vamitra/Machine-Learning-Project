@@ -242,6 +242,7 @@ def audit_selections_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AU
 def load_selections(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
     """Load selections JSON payload from 10_audit.py."""
     path = audit_selections_path(encoder, val_split, audit_mask_type)
+
     if not path.exists():
         raise FileNotFoundError(
             f"Selections file not found: {path}. Run 10_audit.py first."
@@ -267,6 +268,28 @@ def load_selections(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MA
     }
 
     return selections_map, val_bal_accs
+
+
+def load_selection_mask_counts(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
+    """Load per-selector mask counts and shared pool mask cost from selections.json."""
+    path = audit_selections_path(encoder, val_split, audit_mask_type)
+
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Selections file not found: {path}. Run 10_audit.py first."
+        )
+
+    with path.open("r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    mask_counts = {
+        name: int(item["mask_count"])
+        for name, item in data["selections"].items()
+    }
+    
+    pool_mask_count = int(data["pool_mask_count"])
+
+    return mask_counts, pool_mask_count
 
 
 def audit_eval_summary_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):

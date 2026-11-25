@@ -143,6 +143,7 @@ def save_controls_reports(
 
     unified_summary = {
         **config,
+        "pool_mask_count": int(eval_summary["pool_mask_count"]),
         "reference_candidate": eval_summary.get("reference_candidate", {}),
         "selectors": eval_summary.get("selectors", []),
         "controls": controls,

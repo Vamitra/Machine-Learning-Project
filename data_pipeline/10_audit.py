@@ -14,6 +14,7 @@ from dataset import (
     VAL_SPLITS,
     AUDIT_MASK_TYPES,
     ENCODERS,
+    SELECTOR_NAMES,
     load_group_map,
     load_head_bundle,
     load_val_and_swap_features,
@@ -25,6 +26,9 @@ from eval import (
     group_accuracies,
     worst_group_accuracy,
 )
+
+
+VAL_MASK_SELECTORS = frozenset(("audit", "audit_js", "swap"))
 
 
 @dataclass
@@ -265,6 +269,25 @@ def select_all(
     }
 
 
+def compute_pool_mask_count(candidates: List[Dict[str, Any]]) -> int:
+    """Count training object masks used to build the shared candidate pool."""
+    if any(c["config"].augmentation != "none" for c in candidates):
+        return int(sum(C.EXPECTED_COUNTS["train"]))
+
+    return 0
+
+
+def compute_selector_mask_counts(val_ctx: ValidationContext) -> Dict[str, int]:
+    """Count validation object masks needed by each selector beyond the shared pool."""
+    first_swap = next(iter(val_ctx.swap.values()))
+    n_val_masks = int(len(np.unique(first_swap.img_ids)))
+
+    return {
+        name: (n_val_masks if name in VAL_MASK_SELECTORS else 0)
+        for name in SELECTOR_NAMES
+    }
+
+
 def _build_candidate_rows(
     candidates: List[Dict[str, Any]],
     sel_metrics: List[Dict[str, Any]],
@@ -297,6 +320,8 @@ def save_audit_reports(
     candidates: List[Dict[str, Any]],
     sel_metrics: List[Dict[str, Any]],
     selections: Dict[str, Tuple[int, str, float]],
+    mask_counts: Dict[str, int],
+    pool_mask_count: int,
 ) -> Tuple[Path, Path]:
     """Persist per-candidate audit table and selector decisions JSON."""
     out_dir = report_dir_path(
@@ -313,12 +338,14 @@ def save_audit_reports(
 
     selections_payload = {
         "config": config,
+        "pool_mask_count": int(pool_mask_count),
         "selections": {
             s_name: {
                 "selected_index": int(sel_idx),
                 "score_name": score_name,
                 "score_value": float(score_value),
                 "val_bal_acc": float(sel_metrics[sel_idx]["bal_acc"]),
+                "mask_count": int(mask_counts[s_name]),
                 "candidate": asdict(candidates[sel_idx]["config"]),
             }
             for s_name, (sel_idx, score_name, score_value) in selections.items()
@@ -350,6 +377,8 @@ def run_audit(
     )
     sel_metrics = collect_selection_metrics(candidates=candidates, ctx=val_ctx)
     selections = select_all(candidates=candidates, sel_metrics=sel_metrics, delta=C.DELTA)
+    mask_counts = compute_selector_mask_counts(val_ctx)
+    pool_mask_count = compute_pool_mask_count(candidates)
 
     config = {
         "val_split": val_split,
@@ -362,6 +391,8 @@ def run_audit(
         candidates=candidates,
         sel_metrics=sel_metrics,
         selections=selections,
+        mask_counts=mask_counts,
+        pool_mask_count=pool_mask_count,
     )
 
     return {
@@ -370,6 +401,8 @@ def run_audit(
         "val_ctx": val_ctx,
         "sel_metrics": sel_metrics,
         "selections": selections,
+        "mask_counts": mask_counts,
+        "pool_mask_count": pool_mask_count,
     }
 
 
