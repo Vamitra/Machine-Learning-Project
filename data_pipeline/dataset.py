@@ -236,6 +236,33 @@ def report_dir_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MA
     return C.REPORT_DIR / encoder / val_split / audit_mask_type
 
 
+def audit_candidates_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
+    """Return path to per-candidate audit metrics CSV from 10_audit.py."""
+    return report_dir_path(encoder, val_split, audit_mask_type) / "candidates.csv"
+
+
+def load_candidate_audit_metrics(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
+    """Load per-candidate audit metrics from 10_audit.py candidates.csv."""
+    path = audit_candidates_path(encoder, val_split, audit_mask_type)
+
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Candidates file not found: {path}. Run 10_audit.py first."
+        )
+
+    df = pd.read_csv(path)
+
+    return [
+        {
+            "index": int(row["index"]),
+            "val_bal_acc": float(row["val_bal_acc"]),
+            "audit_sflip": float(row["audit_sflip"]),
+            "audit_sjs": float(row["audit_sjs"]),
+        }
+        for _, row in df.iterrows()
+    ]
+
+
 def audit_selections_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
     """Return path to candidate selections JSON from 10_audit.py."""
     return report_dir_path(encoder, val_split, audit_mask_type) / "selections.json"

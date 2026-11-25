@@ -12,8 +12,8 @@ from dataset import (
     AUDIT_SELECTOR_NAMES,
     COMPARATOR_NAMES,
     ENCODERS,
-    SELECTOR_NAMES,
     VAL_SPLITS,
+    load_candidate_audit_metrics,
     load_eval_features,
     load_group_map,
     load_head_bundle,
@@ -85,16 +85,16 @@ def evaluate_audit_vs_comparators(
     selections: Dict[str, Tuple[int, str, float]],
     heldout: HeldOutContext,
     e2_eval_cache: Dict[int, Dict[str, Any]],
-) -> List[Dict[str, Any]]:
+) -> Dict[str, Dict[str, Any]]:
     """Compare each audit selector against every comparator on test_E2."""
-    audit_vs_comparators = []
+    audit_vs_comparators: Dict[str, Dict[str, Any]] = {}
 
     for audit_name in AUDIT_SELECTOR_NAMES:
         audit_idx = selections[audit_name][0]
         audit_rep = candidates[audit_idx]["config"].representation
         audit_e2 = e2_eval_cache[audit_idx]
         e2_groups = heldout.e2_groups_by_rep[audit_rep]
-        comparators = []
+        comparators: Dict[str, Dict[str, Any]] = {}
 
         for comp_name in COMPARATOR_NAMES:
             comp_idx = selections[comp_name][0]
@@ -110,21 +110,19 @@ def evaluate_audit_vs_comparators(
                 seed=C.BOOTSTRAP_SEED,
             )
 
-            comparators.append({
-                "comparator": comp_name,
-                "comparator_index": int(comp_idx),
+            comparators[comp_name] = {
+                "comparator_head_index": int(comp_idx),
                 "regret_diff": regret_diff,
                 "regret_diff_boot_mean": boots["regret_boot_mean"],
                 "regret_diff_se": boots["regret_se"],
                 "ci_lower": boots["ci_lower"],
                 "ci_upper": boots["ci_upper"],
-            })
+            }
 
-        audit_vs_comparators.append({
-            "audit_selector": audit_name,
-            "audit_index": int(audit_idx),
+        audit_vs_comparators[audit_name] = {
+            "audit_head_index": int(audit_idx),
             "comparators": comparators,
-        })
+        }
 
     return audit_vs_comparators
 
@@ -147,7 +145,6 @@ def _get_e2_eval(
 
 
 def _evaluate_selected_candidate(
-    s_name: str,
     sel_idx: int,
     score_name: str,
     score_value: float,
@@ -174,8 +171,7 @@ def _evaluate_selected_candidate(
     )
 
     return {
-        "selector": s_name,
-        "selected_index": int(sel_idx),
+        "selected_head_index": int(sel_idx),
         "config": asdict(cand["config"]),
         "score_name": score_name,
         "score_value": float(score_value),
@@ -188,7 +184,79 @@ def _evaluate_selected_candidate(
     }
 
 
-def evaluate_selector_outcomes(
+def select_audit_for_delta(
+    candidate_metrics: List[Dict[str, Any]],
+    delta: float,
+) -> Tuple[int, Dict[str, Tuple[int, str, float]]]:
+    """Compute feasible set F_delta and select audit and audit_js heads for a given delta."""
+    if delta < 0:
+        raise ValueError(f"Delta must be non-negative, got {delta}")
+
+    best_bal = max(m["val_bal_acc"] for m in candidate_metrics)
+    feasible = [m["index"] for m in candidate_metrics if m["val_bal_acc"] >= best_bal - delta]
+    by_index = {m["index"]: m for m in candidate_metrics}
+
+    audit_idx = min(feasible, key=lambda i: (by_index[i]["audit_sflip"], i))
+    audit_js_idx = min(feasible, key=lambda i: (by_index[i]["audit_sjs"], i))
+
+    audit_selections = {
+        "audit": (audit_idx, "sflip", float(by_index[audit_idx]["audit_sflip"])),
+        "audit_js": (audit_js_idx, "sjs", float(by_index[audit_js_idx]["audit_sjs"])),
+    }
+
+    return len(feasible), audit_selections
+
+
+def evaluate_delta_sensitivity(
+    candidates: List[Dict[str, Any]],
+    candidate_metrics: List[Dict[str, Any]],
+    selections: Dict[str, Tuple[int, str, float]],
+    mask_counts: Dict[str, int],
+    heldout: HeldOutContext,
+    ref_e2: Dict[str, Any],
+    e2_eval_cache: Dict[int, Dict[str, Any]],
+    deltas: Tuple[float, ...] = C.DELTAS,
+) -> Dict[str, Dict[str, Any]]:
+    """Evaluate audit and audit_js across delta values, including comparator diffs on test_E2."""
+    by_index = {m["index"]: m for m in candidate_metrics}
+    delta_results: Dict[str, Dict[str, Any]] = {}
+
+    for delta in deltas:
+        feasible_count, audit_selections = select_audit_for_delta(candidate_metrics, delta)
+
+        delta_selector_results = {
+            s_name: _evaluate_selected_candidate(
+                sel_idx=sel_idx,
+                score_name=score_name,
+                score_value=score_value,
+                val_bal_acc=by_index[sel_idx]["val_bal_acc"],
+                mask_count=mask_counts[s_name],
+                candidates=candidates,
+                heldout=heldout,
+                ref_e2=ref_e2,
+                e2_eval_cache=e2_eval_cache,
+            )
+            for s_name, (sel_idx, score_name, score_value) in audit_selections.items()
+        }
+
+        delta_selections = {**selections, **audit_selections}
+        audit_vs_comparators = evaluate_audit_vs_comparators(
+            candidates=candidates,
+            selections=delta_selections,
+            heldout=heldout,
+            e2_eval_cache=e2_eval_cache,
+        )
+
+        delta_results[str(float(delta))] = {
+            "feasible_count": int(feasible_count),
+            "selectors": delta_selector_results,
+            "audit_vs_comparators": audit_vs_comparators,
+        }
+
+    return delta_results
+
+
+def evaluate_comparator_outcomes(
     candidates: List[Dict[str, Any]],
     selections: Dict[str, Tuple[int, str, float]],
     val_bal_acc_by_sel: Dict[str, float],
@@ -198,8 +266,8 @@ def evaluate_selector_outcomes(
     f_star: Dict[str, Any],
     e1_results: List[Dict[str, Any]],
     e2_eval_cache: Dict[int, Dict[str, Any]],
-) -> Tuple[Dict[str, Any], List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
-    """Evaluate reference and selected candidates on test_E2, computing regret and bootstrap CIs."""
+) -> Tuple[Dict[str, Any], Dict[str, Dict[str, Any]], Dict[str, Any]]:
+    """Evaluate reference candidate and delta-independent comparators on test_E2."""
     ref_e2 = _get_e2_eval(f_star_idx, candidates, heldout, e2_eval_cache)
 
     ref_summary = {
@@ -211,9 +279,8 @@ def evaluate_selector_outcomes(
         "group_accuracies_e2": ref_e2["group_accuracies"],
     }
 
-    selector_results = [
-        _evaluate_selected_candidate(
-            s_name=s_name,
+    comparator_results = {
+        s_name: _evaluate_selected_candidate(
             sel_idx=selections[s_name][0],
             score_name=selections[s_name][1],
             score_value=selections[s_name][2],
@@ -224,17 +291,10 @@ def evaluate_selector_outcomes(
             ref_e2=ref_e2,
             e2_eval_cache=e2_eval_cache,
         )
-        for s_name in SELECTOR_NAMES
-    ]
+        for s_name in COMPARATOR_NAMES
+    }
 
-    audit_vs_comparators = evaluate_audit_vs_comparators(
-        candidates=candidates,
-        selections=selections,
-        heldout=heldout,
-        e2_eval_cache=e2_eval_cache,
-    )
-
-    return ref_summary, selector_results, audit_vs_comparators, ref_e2
+    return ref_summary, comparator_results, ref_e2
 
 
 def save_heldout_reports(
@@ -242,8 +302,8 @@ def save_heldout_reports(
     config: Dict[str, Any],
     pool_mask_count: int,
     ref_summary: Dict[str, Any],
-    selector_results: List[Dict[str, Any]],
-    audit_vs_comparators: List[Dict[str, Any]],
+    comparator_results: Dict[str, Dict[str, Any]],
+    delta_sensitivity: Dict[str, Dict[str, Any]],
 ) -> Path:
     """Persist evaluation summary JSON."""
     out_dir = report_dir_path(
@@ -257,8 +317,8 @@ def save_heldout_reports(
         "config": config,
         "pool_mask_count": int(pool_mask_count),
         "reference_candidate": ref_summary,
-        "selectors": selector_results,
-        "audit_vs_comparators": audit_vs_comparators,
+        "comparators": comparator_results,
+        "delta_sensitivity": delta_sensitivity,
     }
 
     summary_path = out_dir / "eval_summary.json"
@@ -273,6 +333,9 @@ def run_heldout_eval(
     audit_mask_type: str = C.AUDIT_MASK_TYPE,
 ) -> Dict[str, Any]:
     candidates = load_head_bundle(encoder, pool=C.AUDIT_CANDIDATE_POOL)
+    candidate_metrics = load_candidate_audit_metrics(
+        encoder=encoder, val_split=val_split, audit_mask_type=audit_mask_type
+    )
     selections, val_bal_acc_by_sel = load_selections(
         encoder=encoder, val_split=val_split, audit_mask_type=audit_mask_type
     )
@@ -291,7 +354,7 @@ def run_heldout_eval(
     f_star_idx, f_star, e1_results = find_reference_candidate(candidates=candidates, heldout=heldout)
     e2_eval_cache: Dict[int, Dict[str, Any]] = {}
 
-    ref_summary, selector_results, audit_vs_comparators, ref_e2 = evaluate_selector_outcomes(
+    ref_summary, comparator_results, ref_e2 = evaluate_comparator_outcomes(
         candidates=candidates,
         selections=selections,
         val_bal_acc_by_sel=val_bal_acc_by_sel,
@@ -301,6 +364,17 @@ def run_heldout_eval(
         f_star=f_star,
         e1_results=e1_results,
         e2_eval_cache=e2_eval_cache,
+    )
+
+    delta_sensitivity = evaluate_delta_sensitivity(
+        candidates=candidates,
+        candidate_metrics=candidate_metrics,
+        selections=selections,
+        mask_counts=mask_counts,
+        heldout=heldout,
+        ref_e2=ref_e2,
+        e2_eval_cache=e2_eval_cache,
+        deltas=C.DELTAS,
     )
 
     config = {
@@ -313,16 +387,16 @@ def run_heldout_eval(
         config=config,
         pool_mask_count=pool_mask_count,
         ref_summary=ref_summary,
-        selector_results=selector_results,
-        audit_vs_comparators=audit_vs_comparators,
+        comparator_results=comparator_results,
+        delta_sensitivity=delta_sensitivity,
     )
 
     return {
         "config": config,
         "pool_mask_count": int(pool_mask_count),
         "reference_candidate": ref_summary,
-        "selectors": selector_results,
-        "audit_vs_comparators": audit_vs_comparators,
+        "comparators": comparator_results,
+        "delta_sensitivity": delta_sensitivity,
         "ref_e2": ref_e2,
         "heldout": heldout,
     }
