@@ -1,4 +1,5 @@
 import argparse
+from dataclasses import asdict
 
 import numpy as np
 import pandas as pd
@@ -150,10 +151,12 @@ def evaluate_cached_heads(encoder):
     evaluate_candidates(candidates, eval_splits_by_rep)
     pool_summaries = summarize_stages(candidates)
 
-    for cand in candidates:
-        del cand["model"]
-        
-    save_reports(encoder, pool_summaries, candidates)
+    evaluated_heads = [
+        {"config": asdict(cand["config"]), "metrics": cand["metrics"]}
+        for cand in candidates
+    ]
+
+    save_reports(encoder, pool_summaries, evaluated_heads)
 
 
 def main():

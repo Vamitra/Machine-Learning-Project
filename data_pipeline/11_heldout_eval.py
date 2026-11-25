@@ -4,7 +4,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import numpy as np
-import pandas as pd
 
 import config as C
 from wbcommon import write_json
@@ -152,7 +151,7 @@ def evaluate_selector_outcomes(
 
     ref_summary = {
         "index": int(f_star_idx),
-        **asdict(f_star["config"]),
+        "config": asdict(f_star["config"]),
         "wga_e1": e1_results[f_star_idx]["wga"],
         "wga_e2": ref_e2["wga"],
         "group_accuracies_e1": e1_results[f_star_idx]["group_accuracies"],
@@ -180,7 +179,7 @@ def evaluate_selector_outcomes(
         selector_results.append({
             "selector": s_name,
             "selected_index": int(sel_idx),
-            **asdict(cand["config"]),
+            "config": asdict(cand["config"]),
             "score_name": score_name,
             "score_value": score_value,
             "val_bal_acc": float(val_bal_acc_by_sel.get(s_name, 0.0)),
@@ -200,8 +199,8 @@ def save_heldout_reports(
     pool_mask_count: int,
     ref_summary: Dict[str, Any],
     selector_results: List[Dict[str, Any]],
-) -> Tuple[Path, Path]:
-    """Persist selector regret table and evaluation summary JSON."""
+) -> Path:
+    """Persist evaluation summary JSON."""
     out_dir = report_dir_path(
         encoder=encoder,
         val_split=config["val_split"],
@@ -209,11 +208,8 @@ def save_heldout_reports(
     )
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    regret_path = out_dir / "selector_regret.csv"
-    pd.DataFrame(selector_results).to_csv(regret_path, index=False)
-
     summary_payload = {
-        **config,
+        "config": config,
         "pool_mask_count": int(pool_mask_count),
         "reference_candidate": ref_summary,
         "selectors": selector_results,
@@ -222,7 +218,7 @@ def save_heldout_reports(
     summary_path = out_dir / "eval_summary.json"
     write_json(summary_payload, summary_path)
 
-    return regret_path, summary_path
+    return summary_path
 
 
 def run_heldout_eval(

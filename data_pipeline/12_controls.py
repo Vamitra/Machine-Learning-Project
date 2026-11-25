@@ -128,9 +128,8 @@ def save_controls_reports(
     encoder: str,
     config: Dict[str, Any],
     controls: Dict[str, Any],
-    eval_summary: Dict[str, Any],
-) -> Tuple[Path, Path]:
-    """Persist control results JSON and the complete unified summary JSON."""
+) -> Path:
+    """Persist control results JSON."""
     out_dir = report_dir_path(
         encoder=encoder,
         val_split=config["val_split"],
@@ -141,18 +140,7 @@ def save_controls_reports(
     controls_path = out_dir / "controls.json"
     write_json(controls, controls_path)
 
-    unified_summary = {
-        **config,
-        "pool_mask_count": int(eval_summary["pool_mask_count"]),
-        "reference_candidate": eval_summary.get("reference_candidate", {}),
-        "selectors": eval_summary.get("selectors", []),
-        "controls": controls,
-    }
-    
-    summary_path = out_dir / "summary.json"
-    write_json(unified_summary, summary_path)
-
-    return controls_path, summary_path
+    return controls_path
 
 
 def run_controls(
@@ -206,7 +194,6 @@ def run_controls(
         encoder=encoder,
         config=config,
         controls=controls,
-        eval_summary=eval_summary,
     )
 
     return controls
