@@ -104,5 +104,51 @@ def evaluate_on_split(
     grps = group_accuracies(features.y, preds, groups)
     wga = worst_group_accuracy(grps)
     correct = (preds == features.y).astype(float)
-    
+
     return {"wga": wga, "group_accuracies": grps, "correct": correct}
+
+
+def bootstrap_regret(
+    correct_ref: np.ndarray,
+    correct_sel: np.ndarray,
+    groups: np.ndarray,
+    n_bootstraps: int = C.BOOTSTRAP_ROUNDS,
+    ci: float = C.CONFIDENCE_LEVEL,
+    seed: int = C.BOOTSTRAP_SEED,
+) -> Dict[str, float]:
+    """Perform vectorized paired stratified bootstrap resampling within groups of E2."""
+    rng = np.random.default_rng(seed)
+    unique_groups = np.unique(groups)
+    group_indices = [np.where(groups == g)[0] for g in unique_groups]
+
+    resampled_indices = [
+        rng.choice(idx, size=(n_bootstraps, len(idx)), replace=True)
+        for idx in group_indices
+    ]
+
+    wga_ref_boots = np.minimum.reduce([
+        correct_ref[resampled_indices[i]].mean(axis=1)
+        for i in range(len(unique_groups))
+    ])
+
+    wga_sel_boots = np.minimum.reduce([
+        correct_sel[resampled_indices[i]].mean(axis=1)
+        for i in range(len(unique_groups))
+    ])
+
+    regret_boots = wga_ref_boots - wga_sel_boots
+
+    alpha = 1.0 - ci
+    lower_pct = (alpha / 2.0) * 100.0
+    upper_pct = (1.0 - alpha / 2.0) * 100.0
+
+    return {
+        "regret_boot_mean": float(np.mean(regret_boots)),
+        "regret_se": float(np.std(regret_boots, ddof=1)),
+        "ci_lower": float(np.percentile(regret_boots, lower_pct)),
+        "ci_upper": float(np.percentile(regret_boots, upper_pct)),
+        "wga_sel_boot_mean": float(np.mean(wga_sel_boots)),
+        "wga_sel_se": float(np.std(wga_sel_boots, ddof=1)),
+        "wga_sel_ci_lower": float(np.percentile(wga_sel_boots, lower_pct)),
+        "wga_sel_ci_upper": float(np.percentile(wga_sel_boots, upper_pct)),
+    }

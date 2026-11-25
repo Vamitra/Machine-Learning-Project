@@ -21,7 +21,7 @@ from dataset import (
     load_selections,
     report_dir_path,
 )
-from eval import EvalFeatures, evaluate_on_split
+from eval import EvalFeatures, bootstrap_regret, evaluate_on_split
 
 
 @dataclass
@@ -31,52 +31,6 @@ class HeldOutContext:
     e2: Dict[str, EvalFeatures]
     e1_groups_by_rep: Dict[str, np.ndarray]
     e2_groups_by_rep: Dict[str, np.ndarray]
-
-
-def bootstrap_regret(
-    correct_ref: np.ndarray,
-    correct_sel: np.ndarray,
-    groups: np.ndarray,
-    n_bootstraps: int = C.BOOTSTRAP_ROUNDS,
-    ci: float = C.CONFIDENCE_LEVEL,
-    seed: int = C.BOOTSTRAP_SEED,
-) -> Dict[str, float]:
-    """Perform vectorized paired stratified bootstrap resampling within groups of E2."""
-    rng = np.random.default_rng(seed)
-    unique_groups = np.unique(groups)
-    group_indices = [np.where(groups == g)[0] for g in unique_groups]
-
-    resampled_indices = [
-        rng.choice(idx, size=(n_bootstraps, len(idx)), replace=True)
-        for idx in group_indices
-    ]
-
-    wga_ref_boots = np.minimum.reduce([
-        correct_ref[resampled_indices[i]].mean(axis=1)
-        for i in range(len(unique_groups))
-    ])
-
-    wga_sel_boots = np.minimum.reduce([
-        correct_sel[resampled_indices[i]].mean(axis=1)
-        for i in range(len(unique_groups))
-    ])
-
-    regret_boots = wga_ref_boots - wga_sel_boots
-
-    alpha = 1.0 - ci
-    lower_pct = (alpha / 2.0) * 100.0
-    upper_pct = (1.0 - alpha / 2.0) * 100.0
-
-    return {
-        "regret_boot_mean": float(np.mean(regret_boots)),
-        "regret_se": float(np.std(regret_boots, ddof=1)),
-        "ci_lower": float(np.percentile(regret_boots, lower_pct)),
-        "ci_upper": float(np.percentile(regret_boots, upper_pct)),
-        "wga_sel_boot_mean": float(np.mean(wga_sel_boots)),
-        "wga_sel_se": float(np.std(wga_sel_boots, ddof=1)),
-        "wga_sel_ci_lower": float(np.percentile(wga_sel_boots, lower_pct)),
-        "wga_sel_ci_upper": float(np.percentile(wga_sel_boots, upper_pct)),
-    }
 
 
 def build_heldout_context(
@@ -175,6 +129,65 @@ def evaluate_audit_vs_comparators(
     return audit_vs_comparators
 
 
+def _get_e2_eval(
+    cand_idx: int,
+    candidates: List[Dict[str, Any]],
+    heldout: HeldOutContext,
+    e2_eval_cache: Dict[int, Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Evaluate a candidate on test_E2 with in-memory caching."""
+    if cand_idx not in e2_eval_cache:
+        cand = candidates[cand_idx]
+        rep = cand["config"].representation
+        e2_eval_cache[cand_idx] = evaluate_on_split(
+            cand, heldout.e2[rep], heldout.e2_groups_by_rep[rep]
+        )
+
+    return e2_eval_cache[cand_idx]
+
+
+def _evaluate_selected_candidate(
+    s_name: str,
+    sel_idx: int,
+    score_name: str,
+    score_value: float,
+    val_bal_acc: float,
+    mask_count: int,
+    candidates: List[Dict[str, Any]],
+    heldout: HeldOutContext,
+    ref_e2: Dict[str, Any],
+    e2_eval_cache: Dict[int, Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Evaluate a single selected candidate on test_E2 with regret and bootstrap CIs."""
+    cand = candidates[sel_idx]
+    rep = cand["config"].representation
+    sel_e2 = _get_e2_eval(sel_idx, candidates, heldout, e2_eval_cache)
+    regret = float(ref_e2["wga"] - sel_e2["wga"])
+
+    boots = bootstrap_regret(
+        correct_ref=ref_e2["correct"],
+        correct_sel=sel_e2["correct"],
+        groups=heldout.e2_groups_by_rep[rep],
+        n_bootstraps=C.BOOTSTRAP_ROUNDS,
+        ci=C.CONFIDENCE_LEVEL,
+        seed=C.BOOTSTRAP_SEED,
+    )
+
+    return {
+        "selector": s_name,
+        "selected_index": int(sel_idx),
+        "config": asdict(cand["config"]),
+        "score_name": score_name,
+        "score_value": float(score_value),
+        "val_bal_acc": float(val_bal_acc),
+        "mask_count": int(mask_count),
+        "wga_e2": sel_e2["wga"],
+        "group_accuracies_e2": sel_e2["group_accuracies"],
+        "regret": regret,
+        **boots,
+    }
+
+
 def evaluate_selector_outcomes(
     candidates: List[Dict[str, Any]],
     selections: Dict[str, Tuple[int, str, float]],
@@ -184,21 +197,10 @@ def evaluate_selector_outcomes(
     f_star_idx: int,
     f_star: Dict[str, Any],
     e1_results: List[Dict[str, Any]],
+    e2_eval_cache: Dict[int, Dict[str, Any]],
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
     """Evaluate reference and selected candidates on test_E2, computing regret and bootstrap CIs."""
-    e2_eval_cache: Dict[int, Dict[str, Any]] = {}
-
-    def get_e2_eval(cand_idx: int) -> Dict[str, Any]:
-        if cand_idx not in e2_eval_cache:
-            cand = candidates[cand_idx]
-            rep = cand["config"].representation
-            e2_eval_cache[cand_idx] = evaluate_on_split(
-                cand, heldout.e2[rep], heldout.e2_groups_by_rep[rep]
-            )
-
-        return e2_eval_cache[cand_idx]
-
-    ref_e2 = get_e2_eval(f_star_idx)
+    ref_e2 = _get_e2_eval(f_star_idx, candidates, heldout, e2_eval_cache)
 
     ref_summary = {
         "index": int(f_star_idx),
@@ -209,37 +211,21 @@ def evaluate_selector_outcomes(
         "group_accuracies_e2": ref_e2["group_accuracies"],
     }
 
-    selector_results = []
-
-    for s_name in SELECTOR_NAMES:
-        sel_idx, score_name, score_value = selections[s_name]
-        cand = candidates[sel_idx]
-        rep = cand["config"].representation
-        sel_e2 = get_e2_eval(sel_idx)
-        regret = float(ref_e2["wga"] - sel_e2["wga"])
-
-        boots = bootstrap_regret(
-            correct_ref=ref_e2["correct"],
-            correct_sel=sel_e2["correct"],
-            groups=heldout.e2_groups_by_rep[rep],
-            n_bootstraps=C.BOOTSTRAP_ROUNDS,
-            ci=C.CONFIDENCE_LEVEL,
-            seed=C.BOOTSTRAP_SEED,
+    selector_results = [
+        _evaluate_selected_candidate(
+            s_name=s_name,
+            sel_idx=selections[s_name][0],
+            score_name=selections[s_name][1],
+            score_value=selections[s_name][2],
+            val_bal_acc=val_bal_acc_by_sel.get(s_name, 0.0),
+            mask_count=mask_counts[s_name],
+            candidates=candidates,
+            heldout=heldout,
+            ref_e2=ref_e2,
+            e2_eval_cache=e2_eval_cache,
         )
-
-        selector_results.append({
-            "selector": s_name,
-            "selected_index": int(sel_idx),
-            "config": asdict(cand["config"]),
-            "score_name": score_name,
-            "score_value": score_value,
-            "val_bal_acc": float(val_bal_acc_by_sel.get(s_name, 0.0)),
-            "mask_count": int(mask_counts[s_name]),
-            "wga_e2": sel_e2["wga"],
-            "group_accuracies_e2": sel_e2["group_accuracies"],
-            "regret": regret,
-            **boots,
-        })
+        for s_name in SELECTOR_NAMES
+    ]
 
     audit_vs_comparators = evaluate_audit_vs_comparators(
         candidates=candidates,
@@ -303,6 +289,7 @@ def run_heldout_eval(
         group_map=group_map,
     )
     f_star_idx, f_star, e1_results = find_reference_candidate(candidates=candidates, heldout=heldout)
+    e2_eval_cache: Dict[int, Dict[str, Any]] = {}
 
     ref_summary, selector_results, audit_vs_comparators, ref_e2 = evaluate_selector_outcomes(
         candidates=candidates,
@@ -313,6 +300,7 @@ def run_heldout_eval(
         f_star_idx=f_star_idx,
         f_star=f_star,
         e1_results=e1_results,
+        e2_eval_cache=e2_eval_cache,
     )
 
     config = {
