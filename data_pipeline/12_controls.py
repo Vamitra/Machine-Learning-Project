@@ -103,7 +103,7 @@ def evaluate_controls(
     wga_e2_ref: float,
 ) -> Dict[str, Any]:
     """Evaluate constant predictor and temperature scaling control experiments."""
-    audit_rep = audit_candidate["representation"]
+    audit_rep = audit_candidate["config"].representation
 
     return {
         "constant_predictor": evaluate_constant_predictor_control(
@@ -166,7 +166,7 @@ def run_controls(
     candidates = load_head_bundle(encoder, pool=C.AUDIT_CANDIDATE_POOL)
 
     audit_cand = candidates[audit_idx]
-    representations = tuple(dict.fromkeys(c["representation"] for c in candidates))
+    representations = tuple(dict.fromkeys(c["config"].representation for c in candidates))
     base_rep = representations[0]
     group_map = load_group_map()
 

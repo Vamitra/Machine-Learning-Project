@@ -91,7 +91,7 @@ def load_eval_splits(encoder, representation, group_map):
 
 
 def load_eval_splits_by_representation(encoder, candidates):
-    representations = tuple(dict.fromkeys(c["representation"] for c in candidates))
+    representations = tuple(dict.fromkeys(c["config"].representation for c in candidates))
     group_map = load_group_map()
     
     return {
@@ -102,7 +102,7 @@ def load_eval_splits_by_representation(encoder, candidates):
 
 def evaluate_candidates(candidates, eval_splits_by_rep):
     for cand in candidates:
-        eval_splits = eval_splits_by_rep[cand["representation"]]
+        eval_splits = eval_splits_by_rep[cand["config"].representation]
         cand["metrics"] = {
             name: evaluate(
                 cand["model"],
@@ -115,10 +115,10 @@ def evaluate_candidates(candidates, eval_splits_by_rep):
 
 def summarize_stages(candidates):
     stages = []
-    pool_names = list(dict.fromkeys(c["pool"] for c in candidates))
+    pool_names = list(dict.fromkeys(c["config"].pool for c in candidates))
 
     for name in pool_names:
-        stage_candidates = [c for c in candidates if c["pool"] == name]
+        stage_candidates = [c for c in candidates if c["config"].pool == name]
         summary = diversity_summary(stage_candidates, C.DELTA)
         summary["widening_step"] = name
         summary["gate_passed"] = gate_passes(

@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 import json
 import pickle
 from pathlib import Path
@@ -29,6 +30,16 @@ PROBE_EVAL_SPLITS = ("val_bal", "val_sp", "test_D")
 VAL_SPLITS = ("val_bal", "val_sp")
 AUDIT_MASK_TYPES = ("reference", "sam")
 SELECTOR_NAMES = ("audit", "audit_js", "acc", "bal", "wc", "swap", "env", "mask", "wga")
+
+
+@dataclass(frozen=True)
+class ProbeConfig:
+    """Immutable configuration for a linear probe candidate."""
+    pool: str
+    augmentation: str
+    balance: str
+    regularization: float
+    representation: str
 
 
 class WaterbirdsImages:
@@ -183,7 +194,7 @@ def load_head_bundle(encoder, pool=None):
     manifest = json.loads(manifest_path.read_text())
     
     if pool is not None:
-        manifest = [entry for entry in manifest if entry.get("pool") == pool]
+        manifest = [entry for entry in manifest if entry["config"]["pool"] == pool]
         
         if not manifest:
             raise ValueError(f"No candidates found for pool '{pool}' in {manifest_path}.")
@@ -191,6 +202,7 @@ def load_head_bundle(encoder, pool=None):
     head_dir = head_dir_path(encoder)
 
     for entry in manifest:
+        entry["config"] = ProbeConfig(**entry["config"])
         with (head_dir / entry["model"]).open("rb") as handle:
             entry["model"] = pickle.load(handle)
 

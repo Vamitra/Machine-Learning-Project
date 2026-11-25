@@ -1,5 +1,5 @@
 import argparse
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -96,7 +96,7 @@ def infer_environments_eiil(
 # Validation, swap, and selection metric collection
 def compute_val_acc(cand: Dict[str, Any], val_dict: Dict[str, EvalFeatures]) -> float:
     """Compute validation accuracy for candidate."""
-    feats = val_dict[cand["representation"]]
+    feats = val_dict[cand["config"].representation]
     preds = cand["model"].predict(feats.features)
     
     return float(accuracy_score(feats.y, preds))
@@ -106,7 +106,7 @@ def find_erm_candidate(candidates: List[Dict[str, Any]], val_dict: Dict[str, Eva
     """Find the best ERM (no augmentation, no balance) candidate by validation accuracy."""
     erm_indices = [
         i for i, c in enumerate(candidates)
-        if c.get("augmentation") == "none" and c.get("balance") == "none"
+        if c["config"].augmentation == "none" and c["config"].balance == "none"
     ] or list(range(len(candidates)))
     
     erm_idx = max(erm_indices, key=lambda i: (compute_val_acc(candidates[i], val_dict), -i))
@@ -136,7 +136,7 @@ def evaluate_candidate_selection(
     ctx: ValidationContext,
 ) -> Dict[str, Any]:
     """Compute all selection metrics for one candidate using single predict_proba calls."""
-    rep = cand["representation"]
+    rep = cand["config"].representation
     val_feats = ctx.val[rep]
     swap_feats = ctx.swap[rep]
     orig_idx = ctx.orig_idx_by_rep[rep]
@@ -199,7 +199,7 @@ def build_validation_context(
     erm = find_erm_candidate(candidates, val_dict)
     env_labels = infer_environments_eiil(
         erm["model"],
-        val_dict[erm["representation"]],
+        val_dict[erm["config"].representation],
         num_steps=C.EIIL_NUM_STEPS,
         lr=C.EIIL_LR,
         seed=C.EIIL_SEED,
@@ -244,7 +244,7 @@ def select_all(
     feasible = [m["index"] for m in sel_metrics if m["bal_acc"] >= best_bal - delta]
     
     aug_indices = [
-        i for i, c in enumerate(candidates) if c.get("augmentation", "none") != "none"
+        i for i, c in enumerate(candidates) if c["config"].augmentation != "none"
     ] or list(range(n))
 
     choices = {
@@ -276,7 +276,7 @@ def _build_candidate_rows(
     for cand, m in zip(candidates, sel_metrics):
         candidate_rows.append({
             "index": m["index"],
-            **cand,
+            **asdict(cand["config"]),
             "val_acc": m["acc"],
             "val_bal_acc": m["bal_acc"],
             "worst_class_acc": m["worst_class_acc"],
@@ -308,9 +308,6 @@ def save_audit_reports(
 
     candidates_path = out_dir / "candidates.csv"
 
-    for cand in candidates:
-        del cand["model"]
-
     candidate_rows = _build_candidate_rows(candidates, sel_metrics, config)
     pd.DataFrame(candidate_rows).to_csv(candidates_path, index=False)
 
@@ -322,7 +319,7 @@ def save_audit_reports(
                 "score_name": score_name,
                 "score_value": float(score_value),
                 "val_bal_acc": float(sel_metrics[sel_idx]["bal_acc"]),
-                "candidate": candidates[sel_idx],
+                "candidate": asdict(candidates[sel_idx]["config"]),
             }
             for s_name, (sel_idx, score_name, score_value) in selections.items()
         },
@@ -340,7 +337,7 @@ def run_audit(
     audit_mask_type: str = C.AUDIT_MASK_TYPE,
 ) -> Dict[str, Any]:
     candidates = load_head_bundle(encoder, pool=C.AUDIT_CANDIDATE_POOL)
-    representations = tuple(dict.fromkeys(c["representation"] for c in candidates))
+    representations = tuple(dict.fromkeys(c["config"].representation for c in candidates))
     group_map = load_group_map()
 
     val_ctx = build_validation_context(

@@ -1,5 +1,5 @@
 import argparse
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 import pickle
 
 import numpy as np
@@ -13,6 +13,7 @@ from dataset import (
     AUGMENTATIONS,
     BALANCE_SCHEMES,
     ENCODERS,
+    ProbeConfig,
     head_dir_path,
     head_manifest_path,
     load_eval_features,
@@ -20,14 +21,6 @@ from dataset import (
     load_train_features,
 )
 from eval import gate_passes, group_accuracies, worst_group_accuracy
-
-@dataclass(frozen=True)
-class ProbeConfig:
-    pool: str
-    augmentation: str
-    balance: str
-    regularization: float
-    representation: str
 
 def class_weights(y, scheme):
     if scheme == "none":
@@ -204,7 +197,7 @@ def save_head_bundle(encoder, candidates):
 
         manifest_candidates.append({
             "model": model_name,
-            **asdict(row["config"]),
+            "config": asdict(row["config"]),
         })
 
     manifest_path = head_manifest_path(encoder)

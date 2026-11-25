@@ -1,5 +1,5 @@
 import argparse
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -113,8 +113,8 @@ def find_reference_candidate(
     e1_results = [
         evaluate_on_split(
             cand,
-            heldout.e1[cand["representation"]],
-            heldout.e1_groups_by_rep[cand["representation"]],
+            heldout.e1[cand["config"].representation],
+            heldout.e1_groups_by_rep[cand["config"].representation],
         )
         for cand in candidates
     ]
@@ -139,7 +139,7 @@ def evaluate_selector_outcomes(
     def get_e2_eval(cand_idx: int) -> Dict[str, Any]:
         if cand_idx not in e2_eval_cache:
             cand = candidates[cand_idx]
-            rep = cand["representation"]
+            rep = cand["config"].representation
             e2_eval_cache[cand_idx] = evaluate_on_split(
                 cand, heldout.e2[rep], heldout.e2_groups_by_rep[rep]
             )
@@ -148,12 +148,9 @@ def evaluate_selector_outcomes(
 
     ref_e2 = get_e2_eval(f_star_idx)
 
-    for cand in candidates:
-        del cand["model"]
-
     ref_summary = {
         "index": int(f_star_idx),
-        **f_star,
+        **asdict(f_star["config"]),
         "wga_e1": e1_results[f_star_idx]["wga"],
         "wga_e2": ref_e2["wga"],
         "group_accuracies_e1": e1_results[f_star_idx]["group_accuracies"],
@@ -165,7 +162,7 @@ def evaluate_selector_outcomes(
     for s_name in SELECTOR_NAMES:
         sel_idx, score_name, score_value = selections[s_name]
         cand = candidates[sel_idx]
-        rep = cand["representation"]
+        rep = cand["config"].representation
         sel_e2 = get_e2_eval(sel_idx)
         regret = float(ref_e2["wga"] - sel_e2["wga"])
 
@@ -181,7 +178,7 @@ def evaluate_selector_outcomes(
         selector_results.append({
             "selector": s_name,
             "selected_index": int(sel_idx),
-            **cand,
+            **asdict(cand["config"]),
             "score_name": score_name,
             "score_value": score_value,
             "val_bal_acc": float(val_bal_acc_by_sel.get(s_name, 0.0)),
@@ -233,7 +230,7 @@ def run_heldout_eval(
         encoder=encoder, val_split=val_split, audit_mask_type=audit_mask_type
     )
 
-    representations = tuple(dict.fromkeys(c["representation"] for c in candidates))
+    representations = tuple(dict.fromkeys(c["config"].representation for c in candidates))
     group_map = load_group_map()
 
     heldout = build_heldout_context(
