@@ -8,10 +8,12 @@ import numpy as np
 import config as C
 from wbcommon import write_json
 from dataset import (
-    VAL_SPLITS,
     AUDIT_MASK_TYPES,
+    AUDIT_SELECTOR_NAMES,
+    COMPARATOR_NAMES,
     ENCODERS,
     SELECTOR_NAMES,
+    VAL_SPLITS,
     load_eval_features,
     load_group_map,
     load_head_bundle,
@@ -124,6 +126,55 @@ def find_reference_candidate(
     return f_star_idx, candidates[f_star_idx], e1_results
 
 
+def evaluate_audit_vs_comparators(
+    candidates: List[Dict[str, Any]],
+    selections: Dict[str, Tuple[int, str, float]],
+    heldout: HeldOutContext,
+    e2_eval_cache: Dict[int, Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Compare each audit selector against every comparator on test_E2."""
+    audit_vs_comparators = []
+
+    for audit_name in AUDIT_SELECTOR_NAMES:
+        audit_idx = selections[audit_name][0]
+        audit_rep = candidates[audit_idx]["config"].representation
+        audit_e2 = e2_eval_cache[audit_idx]
+        e2_groups = heldout.e2_groups_by_rep[audit_rep]
+        comparators = []
+
+        for comp_name in COMPARATOR_NAMES:
+            comp_idx = selections[comp_name][0]
+            comp_e2 = e2_eval_cache[comp_idx]
+            regret_diff = float(comp_e2["wga"] - audit_e2["wga"])
+
+            boots = bootstrap_regret(
+                correct_ref=comp_e2["correct"],
+                correct_sel=audit_e2["correct"],
+                groups=e2_groups,
+                n_bootstraps=C.BOOTSTRAP_ROUNDS,
+                ci=C.CONFIDENCE_LEVEL,
+                seed=C.BOOTSTRAP_SEED,
+            )
+
+            comparators.append({
+                "comparator": comp_name,
+                "comparator_index": int(comp_idx),
+                "regret_diff": regret_diff,
+                "regret_diff_boot_mean": boots["regret_boot_mean"],
+                "regret_diff_se": boots["regret_se"],
+                "ci_lower": boots["ci_lower"],
+                "ci_upper": boots["ci_upper"],
+            })
+
+        audit_vs_comparators.append({
+            "audit_selector": audit_name,
+            "audit_index": int(audit_idx),
+            "comparators": comparators,
+        })
+
+    return audit_vs_comparators
+
+
 def evaluate_selector_outcomes(
     candidates: List[Dict[str, Any]],
     selections: Dict[str, Tuple[int, str, float]],
@@ -133,7 +184,7 @@ def evaluate_selector_outcomes(
     f_star_idx: int,
     f_star: Dict[str, Any],
     e1_results: List[Dict[str, Any]],
-) -> Tuple[Dict[str, Any], List[Dict[str, Any]], Dict[str, Any]]:
+) -> Tuple[Dict[str, Any], List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
     """Evaluate reference and selected candidates on test_E2, computing regret and bootstrap CIs."""
     e2_eval_cache: Dict[int, Dict[str, Any]] = {}
 
@@ -190,7 +241,14 @@ def evaluate_selector_outcomes(
             **boots,
         })
 
-    return ref_summary, selector_results, ref_e2
+    audit_vs_comparators = evaluate_audit_vs_comparators(
+        candidates=candidates,
+        selections=selections,
+        heldout=heldout,
+        e2_eval_cache=e2_eval_cache,
+    )
+
+    return ref_summary, selector_results, audit_vs_comparators, ref_e2
 
 
 def save_heldout_reports(
@@ -199,6 +257,7 @@ def save_heldout_reports(
     pool_mask_count: int,
     ref_summary: Dict[str, Any],
     selector_results: List[Dict[str, Any]],
+    audit_vs_comparators: List[Dict[str, Any]],
 ) -> Path:
     """Persist evaluation summary JSON."""
     out_dir = report_dir_path(
@@ -213,6 +272,7 @@ def save_heldout_reports(
         "pool_mask_count": int(pool_mask_count),
         "reference_candidate": ref_summary,
         "selectors": selector_results,
+        "audit_vs_comparators": audit_vs_comparators,
     }
 
     summary_path = out_dir / "eval_summary.json"
@@ -244,7 +304,7 @@ def run_heldout_eval(
     )
     f_star_idx, f_star, e1_results = find_reference_candidate(candidates=candidates, heldout=heldout)
 
-    ref_summary, selector_results, ref_e2 = evaluate_selector_outcomes(
+    ref_summary, selector_results, audit_vs_comparators, ref_e2 = evaluate_selector_outcomes(
         candidates=candidates,
         selections=selections,
         val_bal_acc_by_sel=val_bal_acc_by_sel,
@@ -266,6 +326,7 @@ def run_heldout_eval(
         pool_mask_count=pool_mask_count,
         ref_summary=ref_summary,
         selector_results=selector_results,
+        audit_vs_comparators=audit_vs_comparators,
     )
 
     return {
@@ -273,6 +334,7 @@ def run_heldout_eval(
         "pool_mask_count": int(pool_mask_count),
         "reference_candidate": ref_summary,
         "selectors": selector_results,
+        "audit_vs_comparators": audit_vs_comparators,
         "ref_e2": ref_e2,
         "heldout": heldout,
     }

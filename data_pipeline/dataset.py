@@ -29,7 +29,9 @@ AUGMENTATIONS = ("none", "reference", "sam")
 PROBE_EVAL_SPLITS = ("val_bal", "val_sp", "test_D")
 VAL_SPLITS = ("val_bal", "val_sp")
 AUDIT_MASK_TYPES = ("reference", "sam")
-SELECTOR_NAMES = ("audit", "audit_js", "acc", "bal", "wc", "swap", "env", "mask", "wga")
+AUDIT_SELECTOR_NAMES = ("audit", "audit_js")
+COMPARATOR_NAMES = ("acc", "bal", "wc", "swap", "env", "mask", "wga")
+SELECTOR_NAMES = AUDIT_SELECTOR_NAMES + COMPARATOR_NAMES
 
 
 @dataclass(frozen=True)
