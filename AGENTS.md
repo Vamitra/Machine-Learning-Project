@@ -13,7 +13,9 @@
 - **Section Comment Banners**: Precede major functional section comments (e.g., `# Section Name`) with two blank lines, and place zero blank lines between the banner and the following function definition.
 - **Pre-Return Empty Line**: In multi-statement functions, place a single blank line immediately before the final `return` statement to visually detach the return payload from computation.
 - **Internal Semantic Paragraphing**: Separate distinct algorithmic phases inside functions with a single blank line (e.g., input extraction -> array transformations -> metrics calculation -> payload construction).
-- **Post-Block Separation**: Place a blank line after multi-line indented blocks (loops, `with` contexts, optimizer iterations) before proceeding with subsequent code.
+- **Pre-Block Separation**: Place a blank line before indented blocks (`if` statements, loops, `with` contexts) when preceded by another statement at the same indentation level.
+- **Post-Block Separation**: Place a blank line after multi-line indented blocks (loops, `with` contexts, optimizer iterations) when followed by another statement at the same indentation level.
+- **Multi-Line Collection Separation**: Place a blank line before and after multi-line dictionary and array/list constructions when preceded or followed by another statement at the same indentation level (no leading/trailing blank line at the start or end of a block or function).
 
 ## Formatting, Wrapping & Delimiters
 - **Trailing Commas**: Always use trailing commas on multi-line function parameters, argument lists, dictionary literals, lists, and tuples to minimize git diff churn.
