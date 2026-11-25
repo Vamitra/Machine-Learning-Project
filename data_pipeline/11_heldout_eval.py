@@ -17,6 +17,7 @@ from dataset import (
     load_group_map,
     load_head_bundle,
     load_selections,
+    report_dir_path,
 )
 from eval import EvalFeatures, evaluate_on_split
 
@@ -195,16 +196,19 @@ def evaluate_selector_outcomes(
 
 def save_heldout_reports(
     encoder: str,
-    stem: str,
     config: Dict[str, Any],
     ref_summary: Dict[str, Any],
     selector_results: List[Dict[str, Any]],
 ) -> Tuple[Path, Path]:
     """Persist selector regret table and evaluation summary JSON."""
-    out_dir = C.REPORT_DIR / encoder
+    out_dir = report_dir_path(
+        encoder=encoder,
+        val_split=config["val_split"],
+        audit_mask_type=config["audit_mask_type"],
+    )
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    regret_path = out_dir / f"{stem}_selector_regret.csv"
+    regret_path = out_dir / "selector_regret.csv"
     pd.DataFrame(selector_results).to_csv(regret_path, index=False)
 
     summary_payload = {
@@ -213,7 +217,7 @@ def save_heldout_reports(
         "selectors": selector_results,
     }
 
-    summary_path = out_dir / f"{stem}_eval_summary.json"
+    summary_path = out_dir / "eval_summary.json"
     write_json(summary_payload, summary_path)
 
     return regret_path, summary_path
@@ -224,8 +228,6 @@ def run_heldout_eval(
     val_split: str = C.AUDIT_SPLIT,
     audit_mask_type: str = C.AUDIT_MASK_TYPE,
 ) -> Dict[str, Any]:
-    stem = f"{val_split}_{audit_mask_type}"
-
     candidates = load_head_bundle(encoder, pool=C.AUDIT_CANDIDATE_POOL)
     selections, val_bal_acc_by_sel = load_selections(
         encoder=encoder, val_split=val_split, audit_mask_type=audit_mask_type
@@ -258,7 +260,6 @@ def run_heldout_eval(
 
     save_heldout_reports(
         encoder=encoder,
-        stem=stem,
         config=config,
         ref_summary=ref_summary,
         selector_results=selector_results,

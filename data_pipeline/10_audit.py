@@ -17,6 +17,7 @@ from dataset import (
     load_group_map,
     load_head_bundle,
     load_val_and_swap_features,
+    report_dir_path,
 )
 from eval import (
     EvalFeatures,
@@ -298,11 +299,14 @@ def save_audit_reports(
     selections: Dict[str, Tuple[int, str, float]],
 ) -> Tuple[Path, Path]:
     """Persist per-candidate audit table and selector decisions JSON."""
-    out_dir = C.REPORT_DIR / encoder
+    out_dir = report_dir_path(
+        encoder=encoder,
+        val_split=config["val_split"],
+        audit_mask_type=config["audit_mask_type"],
+    )
     out_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"{config['val_split']}_{config['audit_mask_type']}"
 
-    candidates_path = out_dir / f"{stem}_candidates.csv"
+    candidates_path = out_dir / "candidates.csv"
 
     for cand in candidates:
         del cand["model"]
@@ -324,7 +328,7 @@ def save_audit_reports(
         },
     }
     
-    selections_path = out_dir / f"{stem}_selections.json"
+    selections_path = out_dir / "selections.json"
     write_json(selections_payload, selections_path)
 
     return candidates_path, selections_path

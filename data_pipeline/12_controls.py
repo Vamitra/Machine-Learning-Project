@@ -17,6 +17,7 @@ from dataset import (
     load_head_bundle,
     load_selections,
     load_val_and_swap_features,
+    report_dir_path,
 )
 from eval import (
     EvalFeatures,
@@ -125,16 +126,19 @@ def evaluate_controls(
 
 def save_controls_reports(
     encoder: str,
-    stem: str,
     config: Dict[str, Any],
     controls: Dict[str, Any],
     eval_summary: Dict[str, Any],
 ) -> Tuple[Path, Path]:
     """Persist control results JSON and the complete unified summary JSON."""
-    out_dir = C.REPORT_DIR / encoder
+    out_dir = report_dir_path(
+        encoder=encoder,
+        val_split=config["val_split"],
+        audit_mask_type=config["audit_mask_type"],
+    )
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    controls_path = out_dir / f"{stem}_controls.json"
+    controls_path = out_dir / "controls.json"
     write_json(controls, controls_path)
 
     unified_summary = {
@@ -144,7 +148,7 @@ def save_controls_reports(
         "controls": controls,
     }
     
-    summary_path = out_dir / f"{stem}_summary.json"
+    summary_path = out_dir / "summary.json"
     write_json(unified_summary, summary_path)
 
     return controls_path, summary_path
@@ -155,7 +159,6 @@ def run_controls(
     val_split: str = C.AUDIT_SPLIT,
     audit_mask_type: str = C.AUDIT_MASK_TYPE,
 ) -> Dict[str, Any]:
-    stem = f"{val_split}_{audit_mask_type}"
     selections, _ = load_selections(encoder=encoder, val_split=val_split, audit_mask_type=audit_mask_type)
     audit_idx = selections["audit"][0]
     eval_summary = load_eval_summary(encoder=encoder, val_split=val_split, audit_mask_type=audit_mask_type)
@@ -200,7 +203,6 @@ def run_controls(
 
     save_controls_reports(
         encoder=encoder,
-        stem=stem,
         config=config,
         controls=controls,
         eval_summary=eval_summary,

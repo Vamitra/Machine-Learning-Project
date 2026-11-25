@@ -217,9 +217,14 @@ def load_group_map():
     return dict(zip(df["img_id"], df["group"]))
 
 
+def report_dir_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
+    """Return path to report directory for a specific encoder and evaluation configuration."""
+    return C.REPORT_DIR / encoder / val_split / audit_mask_type
+
+
 def audit_selections_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
     """Return path to candidate selections JSON from 10_audit.py."""
-    return C.REPORT_DIR / encoder / f"{val_split}_{audit_mask_type}_selections.json"
+    return report_dir_path(encoder, val_split, audit_mask_type) / "selections.json"
 
 
 def load_selections(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
@@ -254,7 +259,7 @@ def load_selections(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MA
 
 def audit_eval_summary_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
     """Return path to evaluation summary JSON from 11_heldout_eval.py."""
-    return C.REPORT_DIR / encoder / f"{val_split}_{audit_mask_type}_eval_summary.json"
+    return report_dir_path(encoder, val_split, audit_mask_type) / "eval_summary.json"
 
 
 def load_eval_summary(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
