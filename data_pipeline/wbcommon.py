@@ -101,6 +101,11 @@ def write_json(obj, path):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, indent=2, default=str))
 
+
+def write_csv(df, path, index=False):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(path, index=index)
+
 def side_by_side(images, height=160):
     scaled = [im.resize((max(1, round(im.size[0] * height / im.size[1])), height)) for im in images]
     strip = Image.new("RGB", (sum(s.size[0] for s in scaled) + 4 * (len(scaled) - 1), height), "white")

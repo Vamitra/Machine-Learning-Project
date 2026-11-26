@@ -21,6 +21,12 @@ REPORT_DIR = OUT / "reports"
 FEATURES_DIR = OUT / "features"
 HEADS_DIR = OUT / "models"
 
+# Report filenames
+CANDIDATES_FILENAME = "candidates.csv"
+SELECTIONS_FILENAME = "selections.json"
+EVAL_SUMMARY_FILENAME = "eval_summary.json"
+CONTROLS_FILENAME = "controls.json"
+
 SEEDS = {
     "v_sp": 101,         
     "design_eval": 202,   

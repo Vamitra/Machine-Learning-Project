@@ -1,6 +1,5 @@
 import argparse
 from dataclasses import asdict, dataclass
-from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import numpy as np
@@ -9,16 +8,17 @@ from scipy.special import expit
 from sklearn.metrics import accuracy_score, balanced_accuracy_score
 
 import config as C
-from wbcommon import write_json
 from dataset import (
-    VAL_SPLITS,
     AUDIT_MASK_TYPES,
     ENCODERS,
     SELECTOR_NAMES,
+    VAL_SPLITS,
+    AuditConfig,
     load_group_map,
     load_head_bundle,
     load_val_and_swap_features,
-    report_dir_path,
+    save_report_csv,
+    save_report_json,
 )
 from eval import (
     EvalFeatures,
@@ -186,16 +186,14 @@ def evaluate_candidate_selection(
 
 
 def build_validation_context(
-    encoder: str,
+    cfg: AuditConfig,
     candidates: List[Dict[str, Any]],
-    val_split: str,
-    audit_mask_type: str,
-    representations: Tuple[str, ...],
-    group_map: Dict[int, int],
 ) -> ValidationContext:
     """Load validation features and infer environments using the ERM reference candidate."""
+    representations = tuple(dict.fromkeys(c["config"].representation for c in candidates))
+    group_map = load_group_map()
     raw_val, raw_swap, orig_idx_by_rep = load_val_and_swap_features(
-        encoder, val_split, audit_mask_type, representations
+        cfg, representations
     )
     val_dict = {rep: EvalFeatures.from_dict(raw_val[rep]) for rep in representations}
     swap_dict = {rep: EvalFeatures.from_dict(raw_swap[rep]) for rep in representations}
@@ -291,7 +289,7 @@ def compute_selector_mask_counts(val_ctx: ValidationContext) -> Dict[str, int]:
 def _build_candidate_rows(
     candidates: List[Dict[str, Any]],
     sel_metrics: List[Dict[str, Any]],
-    config: Dict[str, Any],
+    cfg: AuditConfig,
 ) -> List[Dict[str, Any]]:
     """Build tabular per-candidate audit summary rows."""
     candidate_rows = []
@@ -307,38 +305,27 @@ def _build_candidate_rows(
             "audit_sjs": m["sjs"],
             "swap_acc_t_bal": m["acc_t_bal"],
             "min_env_acc": m["min_env_acc"],
-            "val_split": config["val_split"],
-            "audit_mask_type": config["audit_mask_type"],
+            "val_split": cfg.val_split,
+            "audit_mask_type": cfg.audit_mask_type,
         })
 
     return candidate_rows
 
 
 def save_audit_reports(
-    encoder: str,
-    config: Dict[str, Any],
+    cfg: AuditConfig,
     candidates: List[Dict[str, Any]],
     sel_metrics: List[Dict[str, Any]],
     selections: Dict[str, Tuple[int, str, float]],
     mask_counts: Dict[str, int],
-    pool_mask_count: int,
-) -> Tuple[Path, Path]:
+) -> None:
     """Persist per-candidate audit table and selector decisions JSON."""
-    out_dir = report_dir_path(
-        encoder=encoder,
-        val_split=config["val_split"],
-        audit_mask_type=config["audit_mask_type"],
-    )
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    candidates_path = out_dir / "candidates.csv"
-
-    candidate_rows = _build_candidate_rows(candidates, sel_metrics, config)
-    pd.DataFrame(candidate_rows).to_csv(candidates_path, index=False)
+    candidate_rows = _build_candidate_rows(candidates, sel_metrics, cfg)
+    save_report_csv(pd.DataFrame(candidate_rows), cfg, C.CANDIDATES_FILENAME)
 
     selections_payload = {
-        "config": config,
-        "pool_mask_count": int(pool_mask_count),
+        "config": asdict(cfg),
+        "pool_mask_count": compute_pool_mask_count(candidates),
         "selections": {
             s_name: {
                 "selected_index": int(sel_idx),
@@ -351,59 +338,24 @@ def save_audit_reports(
             for s_name, (sel_idx, score_name, score_value) in selections.items()
         },
     }
-    
-    selections_path = out_dir / "selections.json"
-    write_json(selections_payload, selections_path)
 
-    return candidates_path, selections_path
+    save_report_json(selections_payload, cfg, C.SELECTIONS_FILENAME)
 
 
 def run_audit(
     encoder: str,
     val_split: str = C.AUDIT_SPLIT,
     audit_mask_type: str = C.AUDIT_MASK_TYPE,
-) -> Dict[str, Any]:
+) -> None:
+    cfg = AuditConfig(encoder, val_split, audit_mask_type)
     candidates = load_head_bundle(encoder, pool=C.AUDIT_CANDIDATE_POOL)
-    representations = tuple(dict.fromkeys(c["config"].representation for c in candidates))
-    group_map = load_group_map()
 
-    val_ctx = build_validation_context(
-        encoder=encoder,
-        candidates=candidates,
-        val_split=val_split,
-        audit_mask_type=audit_mask_type,
-        representations=representations,
-        group_map=group_map,
-    )
-    sel_metrics = collect_selection_metrics(candidates=candidates, ctx=val_ctx)
-    selections = select_all(candidates=candidates, sel_metrics=sel_metrics, delta=C.DELTA)
+    val_ctx = build_validation_context(cfg, candidates)
+    sel_metrics = collect_selection_metrics(candidates, val_ctx)
+    selections = select_all(candidates, sel_metrics, delta=C.DELTA)
     mask_counts = compute_selector_mask_counts(val_ctx)
-    pool_mask_count = compute_pool_mask_count(candidates)
 
-    config = {
-        "val_split": val_split,
-        "audit_mask_type": audit_mask_type,
-    }
-
-    save_audit_reports(
-        encoder=encoder,
-        config=config,
-        candidates=candidates,
-        sel_metrics=sel_metrics,
-        selections=selections,
-        mask_counts=mask_counts,
-        pool_mask_count=pool_mask_count,
-    )
-
-    return {
-        "config": config,
-        "candidates": candidates,
-        "val_ctx": val_ctx,
-        "sel_metrics": sel_metrics,
-        "selections": selections,
-        "mask_counts": mask_counts,
-        "pool_mask_count": pool_mask_count,
-    }
+    save_audit_reports(cfg, candidates, sel_metrics, selections, mask_counts)
 
 
 def main():

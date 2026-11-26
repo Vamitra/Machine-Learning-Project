@@ -1,25 +1,24 @@
 import argparse
 from dataclasses import asdict, dataclass
-from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import numpy as np
+import pandas as pd
 
 import config as C
-from wbcommon import write_json
 from dataset import (
     AUDIT_MASK_TYPES,
     AUDIT_SELECTOR_NAMES,
     COMPARATOR_NAMES,
     ENCODERS,
     VAL_SPLITS,
-    load_candidate_audit_metrics,
+    AuditConfig,
     load_eval_features,
     load_group_map,
     load_head_bundle,
-    load_selection_mask_counts,
-    load_selections,
-    report_dir_path,
+    load_report_csv,
+    load_report_json,
+    save_report_json,
 )
 from eval import EvalFeatures, bootstrap_regret, evaluate_on_split
 
@@ -35,10 +34,11 @@ class HeldOutContext:
 
 def build_heldout_context(
     encoder: str,
-    representations: Tuple[str, ...],
-    group_map: Dict[int, int],
+    candidates: List[Dict[str, Any]],
 ) -> HeldOutContext:
     """Load test_E1 and test_E2 evaluation splits and precompute group mappings."""
+    representations = tuple(dict.fromkeys(c["config"].representation for c in candidates))
+    group_map = load_group_map()
     raw_eval = load_eval_features(encoder, ("test_E1", "test_E2"), representations=representations)
     e1_dict = {rep: EvalFeatures.from_dict(raw_eval["test_E1"][rep]) for rep in representations}
     e2_dict = {rep: EvalFeatures.from_dict(raw_eval["test_E2"][rep]) for rep in representations}
@@ -64,7 +64,7 @@ def build_heldout_context(
 def find_reference_candidate(
     candidates: List[Dict[str, Any]],
     heldout: HeldOutContext,
-) -> Tuple[int, Dict[str, Any], List[Dict[str, Any]]]:
+) -> Tuple[int, List[Dict[str, Any]]]:
     """Evaluate all candidates on test_E1 to select the oracle reference candidate f*."""
     e1_results = [
         evaluate_on_split(
@@ -77,12 +77,12 @@ def find_reference_candidate(
 
     f_star_idx = max(range(len(candidates)), key=lambda i: (e1_results[i]["wga"], -i))
 
-    return f_star_idx, candidates[f_star_idx], e1_results
+    return f_star_idx, e1_results
 
 
 def evaluate_audit_vs_comparators(
     candidates: List[Dict[str, Any]],
-    selections: Dict[str, Tuple[int, str, float]],
+    selected_indices: Dict[str, int],
     heldout: HeldOutContext,
     e2_eval_cache: Dict[int, Dict[str, Any]],
 ) -> Dict[str, Dict[str, Any]]:
@@ -90,14 +90,14 @@ def evaluate_audit_vs_comparators(
     audit_vs_comparators: Dict[str, Dict[str, Any]] = {}
 
     for audit_name in AUDIT_SELECTOR_NAMES:
-        audit_idx = selections[audit_name][0]
+        audit_idx = selected_indices[audit_name]
         audit_rep = candidates[audit_idx]["config"].representation
         audit_e2 = e2_eval_cache[audit_idx]
         e2_groups = heldout.e2_groups_by_rep[audit_rep]
         comparators: Dict[str, Dict[str, Any]] = {}
 
         for comp_name in COMPARATOR_NAMES:
-            comp_idx = selections[comp_name][0]
+            comp_idx = selected_indices[comp_name]
             comp_e2 = e2_eval_cache[comp_idx]
             regret_diff = float(comp_e2["wga"] - audit_e2["wga"])
 
@@ -145,17 +145,14 @@ def _get_e2_eval(
 
 
 def _evaluate_selected_candidate(
-    sel_idx: int,
-    score_name: str,
-    score_value: float,
-    val_bal_acc: float,
-    mask_count: int,
+    sel_record: Dict[str, Any],
     candidates: List[Dict[str, Any]],
     heldout: HeldOutContext,
     ref_e2: Dict[str, Any],
     e2_eval_cache: Dict[int, Dict[str, Any]],
 ) -> Dict[str, Any]:
     """Evaluate a single selected candidate on test_E2 with regret and bootstrap CIs."""
+    sel_idx = int(sel_record["selected_index"])
     cand = candidates[sel_idx]
     rep = cand["config"].representation
     sel_e2 = _get_e2_eval(sel_idx, candidates, heldout, e2_eval_cache)
@@ -171,12 +168,12 @@ def _evaluate_selected_candidate(
     )
 
     return {
-        "selected_head_index": int(sel_idx),
+        "selected_head_index": sel_idx,
         "config": asdict(cand["config"]),
-        "score_name": score_name,
-        "score_value": float(score_value),
-        "val_bal_acc": float(val_bal_acc),
-        "mask_count": int(mask_count),
+        "score_name": sel_record["score_name"],
+        "score_value": float(sel_record["score_value"]),
+        "val_bal_acc": float(sel_record.get("val_bal_acc", 0.0)),
+        "mask_count": int(sel_record["mask_count"]),
         "wga_e2": sel_e2["wga"],
         "group_accuracies_e2": sel_e2["group_accuracies"],
         "regret": regret,
@@ -185,23 +182,24 @@ def _evaluate_selected_candidate(
 
 
 def select_audit_for_delta(
-    candidate_metrics: List[Dict[str, Any]],
+    candidates_df: pd.DataFrame,
     delta: float,
 ) -> Tuple[int, Dict[str, Tuple[int, str, float]]]:
     """Compute feasible set F_delta and select audit and audit_js heads for a given delta."""
     if delta < 0:
         raise ValueError(f"Delta must be non-negative, got {delta}")
 
-    best_bal = max(m["val_bal_acc"] for m in candidate_metrics)
-    feasible = [m["index"] for m in candidate_metrics if m["val_bal_acc"] >= best_bal - delta]
-    by_index = {m["index"]: m for m in candidate_metrics}
+    best_bal = float(candidates_df["val_bal_acc"].max())
+    feasible_df = candidates_df[candidates_df["val_bal_acc"] >= best_bal - delta]
+    feasible = [int(i) for i in feasible_df["index"]]
+    by_index = candidates_df.set_index("index")
 
-    audit_idx = min(feasible, key=lambda i: (by_index[i]["audit_sflip"], i))
-    audit_js_idx = min(feasible, key=lambda i: (by_index[i]["audit_sjs"], i))
+    audit_idx = min(feasible, key=lambda i: (float(by_index.loc[i, "audit_sflip"]), i))
+    audit_js_idx = min(feasible, key=lambda i: (float(by_index.loc[i, "audit_sjs"]), i))
 
     audit_selections = {
-        "audit": (audit_idx, "sflip", float(by_index[audit_idx]["audit_sflip"])),
-        "audit_js": (audit_js_idx, "sjs", float(by_index[audit_js_idx]["audit_sjs"])),
+        "audit": (audit_idx, "sflip", float(by_index.loc[audit_idx, "audit_sflip"])),
+        "audit_js": (audit_js_idx, "sjs", float(by_index.loc[audit_js_idx, "audit_sjs"])),
     }
 
     return len(feasible), audit_selections
@@ -209,28 +207,30 @@ def select_audit_for_delta(
 
 def evaluate_delta_sensitivity(
     candidates: List[Dict[str, Any]],
-    candidate_metrics: List[Dict[str, Any]],
-    selections: Dict[str, Tuple[int, str, float]],
-    mask_counts: Dict[str, int],
+    candidates_df: pd.DataFrame,
+    raw_selections: Dict[str, Dict[str, Any]],
     heldout: HeldOutContext,
     ref_e2: Dict[str, Any],
     e2_eval_cache: Dict[int, Dict[str, Any]],
     deltas: Tuple[float, ...] = C.DELTAS,
 ) -> Dict[str, Dict[str, Any]]:
     """Evaluate audit and audit_js across delta values, including comparator diffs on test_E2."""
-    by_index = {m["index"]: m for m in candidate_metrics}
+    by_index = candidates_df.set_index("index")
+    comp_indices = {s_name: int(raw_selections[s_name]["selected_index"]) for s_name in COMPARATOR_NAMES}
     delta_results: Dict[str, Dict[str, Any]] = {}
 
     for delta in deltas:
-        feasible_count, audit_selections = select_audit_for_delta(candidate_metrics, delta)
+        feasible_count, audit_selections = select_audit_for_delta(candidates_df, delta)
 
         delta_selector_results = {
             s_name: _evaluate_selected_candidate(
-                sel_idx=sel_idx,
-                score_name=score_name,
-                score_value=score_value,
-                val_bal_acc=by_index[sel_idx]["val_bal_acc"],
-                mask_count=mask_counts[s_name],
+                sel_record={
+                    "selected_index": sel_idx,
+                    "score_name": score_name,
+                    "score_value": score_value,
+                    "val_bal_acc": float(by_index.loc[sel_idx, "val_bal_acc"]),
+                    "mask_count": raw_selections[s_name]["mask_count"],
+                },
                 candidates=candidates,
                 heldout=heldout,
                 ref_e2=ref_e2,
@@ -239,13 +239,11 @@ def evaluate_delta_sensitivity(
             for s_name, (sel_idx, score_name, score_value) in audit_selections.items()
         }
 
-        delta_selections = {**selections, **audit_selections}
-        audit_vs_comparators = evaluate_audit_vs_comparators(
-            candidates=candidates,
-            selections=delta_selections,
-            heldout=heldout,
-            e2_eval_cache=e2_eval_cache,
-        )
+        selected_indices = {
+            **comp_indices,
+            **{s_name: sel_idx for s_name, (sel_idx, _, _) in audit_selections.items()},
+        }
+        audit_vs_comparators = evaluate_audit_vs_comparators(candidates, selected_indices, heldout, e2_eval_cache)
 
         delta_results[str(float(delta))] = {
             "feasible_count": int(feasible_count),
@@ -258,12 +256,9 @@ def evaluate_delta_sensitivity(
 
 def evaluate_comparator_outcomes(
     candidates: List[Dict[str, Any]],
-    selections: Dict[str, Tuple[int, str, float]],
-    val_bal_acc_by_sel: Dict[str, float],
-    mask_counts: Dict[str, int],
+    raw_selections: Dict[str, Dict[str, Any]],
     heldout: HeldOutContext,
     f_star_idx: int,
-    f_star: Dict[str, Any],
     e1_results: List[Dict[str, Any]],
     e2_eval_cache: Dict[int, Dict[str, Any]],
 ) -> Tuple[Dict[str, Any], Dict[str, Dict[str, Any]], Dict[str, Any]]:
@@ -272,7 +267,7 @@ def evaluate_comparator_outcomes(
 
     ref_summary = {
         "index": int(f_star_idx),
-        "config": asdict(f_star["config"]),
+        "config": asdict(candidates[f_star_idx]["config"]),
         "wga_e1": e1_results[f_star_idx]["wga"],
         "wga_e2": ref_e2["wga"],
         "group_accuracies_e1": e1_results[f_star_idx]["group_accuracies"],
@@ -280,17 +275,7 @@ def evaluate_comparator_outcomes(
     }
 
     comparator_results = {
-        s_name: _evaluate_selected_candidate(
-            sel_idx=selections[s_name][0],
-            score_name=selections[s_name][1],
-            score_value=selections[s_name][2],
-            val_bal_acc=val_bal_acc_by_sel.get(s_name, 0.0),
-            mask_count=mask_counts[s_name],
-            candidates=candidates,
-            heldout=heldout,
-            ref_e2=ref_e2,
-            e2_eval_cache=e2_eval_cache,
-        )
+        s_name: _evaluate_selected_candidate(raw_selections[s_name], candidates, heldout, ref_e2, e2_eval_cache)
         for s_name in COMPARATOR_NAMES
     }
 
@@ -298,108 +283,48 @@ def evaluate_comparator_outcomes(
 
 
 def save_heldout_reports(
-    encoder: str,
-    config: Dict[str, Any],
+    cfg: AuditConfig,
     pool_mask_count: int,
     ref_summary: Dict[str, Any],
     comparator_results: Dict[str, Dict[str, Any]],
     delta_sensitivity: Dict[str, Dict[str, Any]],
-) -> Path:
+) -> None:
     """Persist evaluation summary JSON."""
-    out_dir = report_dir_path(
-        encoder=encoder,
-        val_split=config["val_split"],
-        audit_mask_type=config["audit_mask_type"],
-    )
-    out_dir.mkdir(parents=True, exist_ok=True)
-
     summary_payload = {
-        "config": config,
+        "config": asdict(cfg),
         "pool_mask_count": int(pool_mask_count),
         "reference_candidate": ref_summary,
         "comparators": comparator_results,
         "delta_sensitivity": delta_sensitivity,
     }
 
-    summary_path = out_dir / "eval_summary.json"
-    write_json(summary_payload, summary_path)
-
-    return summary_path
+    save_report_json(summary_payload, cfg, C.EVAL_SUMMARY_FILENAME)
 
 
 def run_heldout_eval(
     encoder: str,
     val_split: str = C.AUDIT_SPLIT,
     audit_mask_type: str = C.AUDIT_MASK_TYPE,
-) -> Dict[str, Any]:
+) -> None:
+    cfg = AuditConfig(encoder, val_split, audit_mask_type)
     candidates = load_head_bundle(encoder, pool=C.AUDIT_CANDIDATE_POOL)
-    candidate_metrics = load_candidate_audit_metrics(
-        encoder=encoder, val_split=val_split, audit_mask_type=audit_mask_type
-    )
-    selections, val_bal_acc_by_sel = load_selections(
-        encoder=encoder, val_split=val_split, audit_mask_type=audit_mask_type
-    )
-    mask_counts, pool_mask_count = load_selection_mask_counts(
-        encoder=encoder, val_split=val_split, audit_mask_type=audit_mask_type
-    )
+    candidates_df = load_report_csv(cfg, C.CANDIDATES_FILENAME)
+    selections_data = load_report_json(cfg, C.SELECTIONS_FILENAME)
+    raw_selections = selections_data["selections"]
 
-    representations = tuple(dict.fromkeys(c["config"].representation for c in candidates))
-    group_map = load_group_map()
-
-    heldout = build_heldout_context(
-        encoder=encoder,
-        representations=representations,
-        group_map=group_map,
-    )
-    f_star_idx, f_star, e1_results = find_reference_candidate(candidates=candidates, heldout=heldout)
+    heldout = build_heldout_context(encoder, candidates)
+    f_star_idx, e1_results = find_reference_candidate(candidates, heldout)
     e2_eval_cache: Dict[int, Dict[str, Any]] = {}
 
     ref_summary, comparator_results, ref_e2 = evaluate_comparator_outcomes(
-        candidates=candidates,
-        selections=selections,
-        val_bal_acc_by_sel=val_bal_acc_by_sel,
-        mask_counts=mask_counts,
-        heldout=heldout,
-        f_star_idx=f_star_idx,
-        f_star=f_star,
-        e1_results=e1_results,
-        e2_eval_cache=e2_eval_cache,
+        candidates, raw_selections, heldout, f_star_idx, e1_results, e2_eval_cache
     )
 
     delta_sensitivity = evaluate_delta_sensitivity(
-        candidates=candidates,
-        candidate_metrics=candidate_metrics,
-        selections=selections,
-        mask_counts=mask_counts,
-        heldout=heldout,
-        ref_e2=ref_e2,
-        e2_eval_cache=e2_eval_cache,
-        deltas=C.DELTAS,
+        candidates, candidates_df, raw_selections, heldout, ref_e2, e2_eval_cache, C.DELTAS
     )
 
-    config = {
-        "val_split": val_split,
-        "audit_mask_type": audit_mask_type,
-    }
-
-    save_heldout_reports(
-        encoder=encoder,
-        config=config,
-        pool_mask_count=pool_mask_count,
-        ref_summary=ref_summary,
-        comparator_results=comparator_results,
-        delta_sensitivity=delta_sensitivity,
-    )
-
-    return {
-        "config": config,
-        "pool_mask_count": int(pool_mask_count),
-        "reference_candidate": ref_summary,
-        "comparators": comparator_results,
-        "delta_sensitivity": delta_sensitivity,
-        "ref_e2": ref_e2,
-        "heldout": heldout,
-    }
+    save_heldout_reports(cfg, selections_data["pool_mask_count"], ref_summary, comparator_results, delta_sensitivity)
 
 
 def main():

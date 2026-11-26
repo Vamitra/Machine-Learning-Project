@@ -4,8 +4,10 @@
 - **Avoid Redundant Defensive Checks**: Do not add defensive `None` checks, fallbacks, or redundant conditionals when the methodology or pipeline architecture guarantees a value is always computed and passed. Rely on invariants established by the calling code rather than introducing clutter.
 - **Group Similar Functions**: When modifying a file, group similar or related functions together to maintain logical organization and readability.
 - **Fail-Fast Domain Validation**: Validate critical mathematical or domain preconditions early with explicit exceptions (e.g., `raise ValueError(f"Temperature tau must be positive, got {tau}")`) rather than letting invalid data propagate silently.
-- **No Hardcoded Magic Numbers**: Avoid magic numbers in mathematical and evaluation logic; configure parameters in `config.py` and reference them via `C.<PARAM>` (including as default parameter values).
+- **No Hardcoded Magic Numbers**: Avoid magic numbers or hardcoded report filenames in mathematical and evaluation logic; configure parameters and filenames in `config.py` and reference them via `C.<PARAM>` (including as default parameter values).
 - **Prefer Third-Party Implementations**: Prefer functions from major third-party libraries over custom implementations when available, unless a project-specific implementation detail warrants a custom implementation.
+- **Minimal Signatures & Delayed Computation**: Keep function signatures minimal by passing configuration or report containers (e.g., `AuditConfig`, raw loaded dicts/DataFrames) rather than unpacking them into multiple scalar arguments, and delay loading or deriving variables until the deepest function where they are needed.
+- **No Unused Return Values**: Omit return values (annotate `-> None`) on functions whose results are not used by callers (e.g., `run_*` orchestrators and `save_*_reports` helpers).
 
 ## Vertical Spacing & Empty Line Placement
 - **Top-Level Definitions**: Maintain exactly two blank lines between top-level classes and functions (PEP 8 standard).
@@ -22,6 +24,7 @@
 - **Closing Delimiters**: Place closing brackets, braces, and parentheses (`]`, `}`, `)`) on a new line matching the indentation of the initiating statement.
 - **Multi-Line Comprehensions**: When comprehensions exceed standard line width, split the mapping expression and iteration clause across separate lines with 4-space indentation.
 - **Compound Conditionals**: Enclose multi-line boolean conditions in parentheses with operators (`and`, `or`) placed at the start of continued lines.
+- **Compact Positional Calls**: When passing variables whose names match the callee's parameter names in order (e.g., `fn(cfg, candidates)` instead of `fn(cfg=cfg, candidates=candidates)`), pass them positionally on a single line rather than wrapping redundant keyword arguments across multiple lines.
 
 ## Imports & Module Layout
 - **Import Grouping**: Group imports in standard PEP 8 order separated by single blank lines:
@@ -33,7 +36,7 @@
 
 ## Type Annotations & Data Modeling
 - **Type Hints**: Annotate function arguments and return types in pipeline scripts (using `typing` primitives such as `Dict`, `List`, `Tuple`, `Any`, and NumPy types like `np.ndarray`).
-- **Context Dataclasses**: Bundle related evaluation splits, mappings, environments, and feature dictionaries into `@dataclass` containers (e.g., `ValidationContext`, `HeldOutContext`, `ProbeConfig`) to avoid passing long parameter lists between functions. Use `@dataclass(frozen=True)` for immutable configurations.
+- **Context Dataclasses**: Bundle related evaluation splits, mappings, environments, and feature dictionaries into `@dataclass` containers (e.g., `ValidationContext`, `HeldOutContext`, `ProbeConfig`, `AuditConfig`) to avoid passing long parameter lists between functions. Use `@dataclass(frozen=True)` for immutable configurations.
 - **Docstrings**: Provide concise, single-line docstrings in triple double quotes (`"""..."""`) for functions and dataclasses describing their core intent.
 
 ## Naming & Domain Terminology
@@ -71,10 +74,7 @@
 - **Explicit Random Seeds**: Pass explicit random seeds via `C.<SEED>` to `np.random.default_rng(seed)` or `torch.manual_seed(seed)` to ensure reproducibility.
 
 ## Reporting, Persistence & Serialization
-- **Configuration Output Folders**: Prefer using folders for outputting files for different configurations (e.g., separating outputs by encoder or condition under `C.REPORT_DIR / encoder`).
-- **Output Filename Stems**: Format report filenames using standardized stems (e.g., `stem = f"{val_split}_{audit_mask_type}"` producing `{stem}_candidates.csv`, `{stem}_selections.json`).
-- **Avoid Redundant Data Export**: Avoid exporting the same data from different files in the pipeline, unless they are needed for identification purposes (i.e. a string/number identifier or a unique configuration).
-- **Data Serialization**:
-  - Save tabular metrics and per-candidate rows to CSV with `pd.DataFrame(...).to_csv(path, index=False)`.
-  - Save structured evaluations and summaries to JSON with `wbcommon.write_json`.
-  - Explicitly cast NumPy scalar types to Python native types (`float(...)`, `int(...)`, `str(...)`) before storing in dictionaries for JSON serialization.
+- **Configuration Output Folders**: Separate outputs by configuration using nested folders (e.g., `C.REPORT_DIR / cfg.encoder / cfg.val_split / cfg.audit_mask_type` via `dataset.report_dir_path(cfg)`), and reference report filenames via `config.py` constants (`C.CANDIDATES_FILENAME`, `C.SELECTIONS_FILENAME`, `C.EVAL_SUMMARY_FILENAME`, `C.CONTROLS_FILENAME`).
+- **Common Report I/O Helpers**: Use generic `dataset.py` helpers (`save_report_json`, `save_report_csv`, `load_report_json`, `load_report_csv`) backed by `wbcommon.write_json` and `wbcommon.write_csv` (which assume `pd.DataFrame` for CSVs and create parent directories automatically). Keep report loaders raw (returning dicts or `pd.DataFrame` as-is) and perform any task-specific extraction in the calling script.
+- **Avoid Redundant Data Export**: Avoid exporting the same data from different files in the pipeline, unless they are needed for identification purposes (i.e. a string/number identifier or a unique configuration). Use `asdict(cfg)` for `"config"` payloads in serialized reports.
+- **Native Scalar Serialization**: Explicitly cast NumPy scalar types to Python native types (`float(...)`, `int(...)`, `str(...)`) before storing in dictionaries for JSON serialization.

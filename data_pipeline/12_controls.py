@@ -1,23 +1,21 @@
 import argparse
-from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import numpy as np
 from sklearn.metrics import balanced_accuracy_score
 
 import config as C
-from wbcommon import write_json
 from dataset import (
-    VAL_SPLITS,
     AUDIT_MASK_TYPES,
     ENCODERS,
+    VAL_SPLITS,
+    AuditConfig,
     load_eval_features,
-    load_eval_summary,
     load_group_map,
     load_head_bundle,
-    load_selections,
+    load_report_json,
     load_val_and_swap_features,
-    report_dir_path,
+    save_report_json,
 )
 from eval import (
     EvalFeatures,
@@ -93,17 +91,28 @@ def evaluate_constant_predictor_control(
 
 
 def evaluate_controls(
-    audit_candidate: Dict[str, Any],
-    base_rep: str,
-    val_dict: Dict[str, EvalFeatures],
-    swap_dict: Dict[str, EvalFeatures],
-    orig_idx_by_rep: Dict[str, np.ndarray],
-    e2_dict: Dict[str, EvalFeatures],
-    e2_groups_by_rep: Dict[str, np.ndarray],
+    cfg: AuditConfig,
+    audit_cand: Dict[str, Any],
+    representations: Tuple[str, ...],
     wga_e2_ref: float,
 ) -> Dict[str, Any]:
     """Evaluate constant predictor and temperature scaling control experiments."""
-    audit_rep = audit_candidate["config"].representation
+    base_rep = representations[0]
+    audit_rep = audit_cand["config"].representation
+    group_map = load_group_map()
+
+    raw_val, raw_swap, orig_idx_by_rep = load_val_and_swap_features(
+        cfg, representations
+    )
+    val_dict = {rep: EvalFeatures.from_dict(raw_val[rep]) for rep in representations}
+    swap_dict = {rep: EvalFeatures.from_dict(raw_swap[rep]) for rep in representations}
+
+    raw_eval = load_eval_features(cfg.encoder, ("test_E2",), representations=representations)
+    e2_dict = {rep: EvalFeatures.from_dict(raw_eval["test_E2"][rep]) for rep in representations}
+    e2_groups_by_rep = {
+        rep: np.array([group_map[int(i)] for i in feats.img_ids])
+        for rep, feats in e2_dict.items()
+    }
 
     return {
         "constant_predictor": evaluate_constant_predictor_control(
@@ -114,89 +123,39 @@ def evaluate_controls(
             swap_feats=swap_dict[base_rep],
         ),
         "temperature_scaling": evaluate_temperature_control(
-            model=audit_candidate["model"],
+            model=audit_cand["model"],
             orig=val_dict[audit_rep],
             swap=swap_dict[audit_rep],
             orig_idx=orig_idx_by_rep[audit_rep],
-            temperatures=C.TEMPERATURES,
-            probability_epsilon=C.PROBABILITY_EPSILON,
         ),
     }
 
 
 def save_controls_reports(
-    encoder: str,
-    config: Dict[str, Any],
+    cfg: AuditConfig,
     controls: Dict[str, Any],
-) -> Path:
+) -> None:
     """Persist control results JSON."""
-    out_dir = report_dir_path(
-        encoder=encoder,
-        val_split=config["val_split"],
-        audit_mask_type=config["audit_mask_type"],
-    )
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    controls_path = out_dir / "controls.json"
-    write_json(controls, controls_path)
-
-    return controls_path
+    save_report_json(controls, cfg, C.CONTROLS_FILENAME)
 
 
 def run_controls(
     encoder: str,
     val_split: str = C.AUDIT_SPLIT,
     audit_mask_type: str = C.AUDIT_MASK_TYPE,
-) -> Dict[str, Any]:
-    selections, _ = load_selections(encoder=encoder, val_split=val_split, audit_mask_type=audit_mask_type)
-    audit_idx = selections["audit"][0]
-    eval_summary = load_eval_summary(encoder=encoder, val_split=val_split, audit_mask_type=audit_mask_type)
+) -> None:
+    cfg = AuditConfig(encoder, val_split, audit_mask_type)
+    selections_data = load_report_json(cfg, C.SELECTIONS_FILENAME)
+    audit_idx = int(selections_data["selections"]["audit"]["selected_index"])
+    eval_summary = load_report_json(cfg, C.EVAL_SUMMARY_FILENAME)
     wga_e2_ref = float(eval_summary["reference_candidate"]["wga_e2"])
+
     candidates = load_head_bundle(encoder, pool=C.AUDIT_CANDIDATE_POOL)
-
-    audit_cand = candidates[audit_idx]
     representations = tuple(dict.fromkeys(c["config"].representation for c in candidates))
-    base_rep = representations[0]
-    group_map = load_group_map()
 
-    raw_val, raw_swap, orig_idx_by_rep = load_val_and_swap_features(
-        encoder, val_split, audit_mask_type, representations
-    )
-    
-    val_dict = {rep: EvalFeatures.from_dict(raw_val[rep]) for rep in representations}
-    swap_dict = {rep: EvalFeatures.from_dict(raw_swap[rep]) for rep in representations}
+    controls = evaluate_controls(cfg, candidates[audit_idx], representations, wga_e2_ref)
 
-    raw_eval = load_eval_features(encoder, ("test_E2",), representations=representations)
-    e2_dict = {rep: EvalFeatures.from_dict(raw_eval["test_E2"][rep]) for rep in representations}
-    
-    e2_groups_by_rep = {
-        rep: np.array([group_map[int(i)] for i in feats.img_ids])
-        for rep, feats in e2_dict.items()
-    }
-
-    controls = evaluate_controls(
-        audit_candidate=audit_cand,
-        base_rep=base_rep,
-        val_dict=val_dict,
-        swap_dict=swap_dict,
-        orig_idx_by_rep=orig_idx_by_rep,
-        e2_dict=e2_dict,
-        e2_groups_by_rep=e2_groups_by_rep,
-        wga_e2_ref=wga_e2_ref,
-    )
-
-    config = {
-        "val_split": val_split,
-        "audit_mask_type": audit_mask_type,
-    }
-
-    save_controls_reports(
-        encoder=encoder,
-        config=config,
-        controls=controls,
-    )
-
-    return controls
+    save_controls_reports(cfg, controls)
 
 
 def main():

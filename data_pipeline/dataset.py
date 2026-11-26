@@ -2,12 +2,14 @@ from dataclasses import dataclass
 import json
 import pickle
 from pathlib import Path
+from typing import Any, Dict, List, Tuple
 
 import numpy as np
 import pandas as pd
 from PIL import Image
 
 import config as C
+from wbcommon import write_csv, write_json
 
 ENCODERS = ("vit_b16", "clip_vitb16", "convnext_b", "dinov2_b")
 EVAL_PARENTS = {
@@ -42,6 +44,14 @@ class ProbeConfig:
     balance: str
     regularization: float
     representation: str
+
+
+@dataclass(frozen=True)
+class AuditConfig:
+    """Immutable configuration for an audit or evaluation run."""
+    encoder: str
+    val_split: str = C.AUDIT_SPLIT
+    audit_mask_type: str = C.AUDIT_MASK_TYPE
 
 
 class WaterbirdsImages:
@@ -161,11 +171,14 @@ def load_eval_features(encoder, splits, representations=REPRESENTATIONS):
     return results[splits] if single_split else results
 
 
-def load_val_and_swap_features(encoder, val_split, audit_mask_type, representations=REPRESENTATIONS):
+def load_val_and_swap_features(
+    cfg: AuditConfig,
+    representations=REPRESENTATIONS,
+):
     """Load validation and swapped audit features once, with precomputed swap-to-original indices."""
-    parent, subset = EVAL_PARENTS[val_split]
-    orig_npz = load_features(encoder, "original", parent)
-    swap_npz = load_features(encoder, f"swap_{audit_mask_type}", parent)
+    parent, subset = EVAL_PARENTS[cfg.val_split]
+    orig_npz = load_features(cfg.encoder, "original", parent)
+    swap_npz = load_features(cfg.encoder, f"swap_{cfg.audit_mask_type}", parent)
 
     original = slice_split_features(orig_npz, subset=subset, representations=representations)
     swapped = slice_split_features(swap_npz, subset=subset, representations=representations)
@@ -231,111 +244,50 @@ def load_group_map():
     return dict(zip(df["img_id"], df["group"]))
 
 
-def report_dir_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
-    """Return path to report directory for a specific encoder and evaluation configuration."""
-    return C.REPORT_DIR / encoder / val_split / audit_mask_type
+def report_dir_path(cfg: AuditConfig) -> Path:
+    """Return path to report directory for an audit configuration."""
+    return C.REPORT_DIR / cfg.encoder / cfg.val_split / cfg.audit_mask_type
 
 
-def audit_candidates_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
-    """Return path to per-candidate audit metrics CSV from 10_audit.py."""
-    return report_dir_path(encoder, val_split, audit_mask_type) / "candidates.csv"
+def report_file_path(cfg: AuditConfig, filename: str) -> Path:
+    """Return path to a report file for an audit configuration."""
+    return report_dir_path(cfg) / filename
 
 
-def load_candidate_audit_metrics(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
-    """Load per-candidate audit metrics from 10_audit.py candidates.csv."""
-    path = audit_candidates_path(encoder, val_split, audit_mask_type)
+def save_report_json(data: Any, cfg: AuditConfig, filename: str) -> Path:
+    """Write a JSON report file for an audit configuration."""
+    path = report_file_path(cfg, filename)
+    write_json(data, path)
 
-    if not path.exists():
-        raise FileNotFoundError(
-            f"Candidates file not found: {path}. Run 10_audit.py first."
-        )
-
-    df = pd.read_csv(path)
-
-    return [
-        {
-            "index": int(row["index"]),
-            "val_bal_acc": float(row["val_bal_acc"]),
-            "audit_sflip": float(row["audit_sflip"]),
-            "audit_sjs": float(row["audit_sjs"]),
-        }
-        for _, row in df.iterrows()
-    ]
+    return path
 
 
-def audit_selections_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
-    """Return path to candidate selections JSON from 10_audit.py."""
-    return report_dir_path(encoder, val_split, audit_mask_type) / "selections.json"
+def save_report_csv(df: pd.DataFrame, cfg: AuditConfig, filename: str) -> Path:
+    """Write a CSV report file for an audit configuration."""
+    path = report_file_path(cfg, filename)
+    write_csv(df, path)
+
+    return path
 
 
-def load_selections(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
-    """Load selections JSON payload from 10_audit.py."""
-    path = audit_selections_path(encoder, val_split, audit_mask_type)
+def load_report_json(cfg: AuditConfig, filename: str) -> Dict[str, Any]:
+    """Load a JSON report file for an audit configuration."""
+    path = report_file_path(cfg, filename)
 
     if not path.exists():
-        raise FileNotFoundError(
-            f"Selections file not found: {path}. Run 10_audit.py first."
-        )
-
-    with path.open("r", encoding="utf-8") as f:
-        data = json.load(f)
-
-    raw_selections = data["selections"]
-
-    selections_map = {
-        name: (
-            int(item["selected_index"]),
-            item["score_name"],
-            float(item["score_value"]),
-        )
-        for name, item in raw_selections.items()
-    }
-    
-    val_bal_accs = {
-        name: float(item.get("val_bal_acc", 0.0))
-        for name, item in raw_selections.items()
-    }
-
-    return selections_map, val_bal_accs
-
-
-def load_selection_mask_counts(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
-    """Load per-selector mask counts and shared pool mask cost from selections.json."""
-    path = audit_selections_path(encoder, val_split, audit_mask_type)
-
-    if not path.exists():
-        raise FileNotFoundError(
-            f"Selections file not found: {path}. Run 10_audit.py first."
-        )
-
-    with path.open("r", encoding="utf-8") as f:
-        data = json.load(f)
-
-    mask_counts = {
-        name: int(item["mask_count"])
-        for name, item in data["selections"].items()
-    }
-    
-    pool_mask_count = int(data["pool_mask_count"])
-
-    return mask_counts, pool_mask_count
-
-
-def audit_eval_summary_path(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
-    """Return path to evaluation summary JSON from 11_heldout_eval.py."""
-    return report_dir_path(encoder, val_split, audit_mask_type) / "eval_summary.json"
-
-
-def load_eval_summary(encoder, val_split=C.AUDIT_SPLIT, audit_mask_type=C.AUDIT_MASK_TYPE):
-    """Load evaluation summary JSON from 11_heldout_eval.py."""
-    path = audit_eval_summary_path(encoder, val_split, audit_mask_type)
-    
-    if not path.exists():
-        raise FileNotFoundError(
-            f"Evaluation summary file not found: {path}. Run 11_heldout_eval.py first."
-        )
+        raise FileNotFoundError(f"Report file not found: {path}.")
 
     with path.open("r", encoding="utf-8") as f:
         data = json.load(f)
 
     return data
+
+
+def load_report_csv(cfg: AuditConfig, filename: str) -> pd.DataFrame:
+    """Load a CSV report file for an audit configuration."""
+    path = report_file_path(cfg, filename)
+
+    if not path.exists():
+        raise FileNotFoundError(f"Report file not found: {path}.")
+
+    return pd.read_csv(path)
