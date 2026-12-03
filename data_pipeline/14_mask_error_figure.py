@@ -1,19 +1,3 @@
-"""Step 14: the central Milestone 3 figure -- audit regret against mask IoU (RQ2).
-
-    python 14_mask_error_figure.py --val-split val_bal
-    python 14_mask_error_figure.py --val-split val_sp
-
-One panel per encoder. x = realized median IoU of each mask condition with the reference
-mask on that validation split; y = regret of the primary audit selector (S_flip in F_delta)
-on test_E2, with its paired bootstrap 95% interval. Dilation (retained background) and erosion
-(deleted object) are separate curves that both start at the reference mask (IoU = 1); SAM and
-box masks are separate points. The dotted line is worst-class validation, which uses no masks,
-so it does not change across conditions.
-
-Reads the eval_summary.json written by 11_heldout_eval.py for every condition, and the
-realized IoU from reports/02c_edited_masks_val_bal.csv and reports/07_quality_sam_val_bal.csv.
-Writes reports/m3/regret_vs_iou_<split>.png and a .csv with every plotted number.
-"""
 import argparse
 import json
 
@@ -121,7 +105,7 @@ def main():
         ax.set_xlabel("Mask IoU with reference (realized median)")
     for ax in axes[:, 0]:
         ax.set_ylabel("Audit selection regret (WGA)")
-    axes[0, 0].set_xlim(1.02, min(0.5, df.realized_median_iou.min() - 0.03))   # worse masks to the right
+    axes[0, 0].set_xlim(1.02, min(0.5, df.realized_median_iou.min() - 0.03))  
     handles, labels = axes[0, 0].get_legend_handles_labels()
     for ax in axes.flat[1:]:
         for h, l in zip(*ax.get_legend_handles_labels()):
