@@ -1,22 +1,3 @@
-"""Step 02c: Milestone 3 mask conditions -- pure dilation, pure erosion, and box masks.
-
-    python 02c_edited_masks.py --split val_bal
-
-Writes, for every image in the split (Proposal Section 5.3):
-  masks/dilate_090 .. dilate_060   pure dilation  (e_del = 0) at target IoU 0.9/0.8/0.7/0.6
-  masks/erode_090  .. erode_060    pure erosion   (e_ret = 0) at target IoU 0.9/0.8/0.7/0.6
-  masks/box                        filled CUB bounding box
-
-Dilation/erosion use a Euclidean disk of radius r, i.e. dilate = M + {p : dist(p, M) <= r} and
-erode = {p in M : dist(p, background) > r}. The radius is found per image by binary search
-(np.searchsorted over the sorted pixel distances), choosing the r whose IoU with the reference
-mask is closest to the target. The realized e_ret / e_del / IoU are recorded per image, since
-the proposal reports the realized distribution rather than the nominal target. A dilation can
-miss its target only if the image has too little background left (flagged as reached=False).
-
-Same mask format as every other mask type (0/255 PNG, same size as the composite), so
-05_generate_swaps.py and 07_mask_quality.py work on these unchanged. Reruns skip finished files.
-"""
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 
@@ -29,21 +10,15 @@ import config as C
 import wbcommon as W
 
 TARGETS = (0.9, 0.8, 0.7, 0.6)
-TOL = 0.01          # |realized IoU - target| above this is flagged
+TOL = 0.01         
 COND = [f"dilate_{int(round(t * 100)):03d}" for t in TARGETS] + \
        [f"erode_{int(round(t * 100)):03d}" for t in TARGETS]
 
 
 def pick_radius(sorted_d, n_target, keep_above):
-    """Radius whose pixel count is closest to n_target.
-
-    sorted_d: ascending distances of the pixels that can be added (dilation) or removed (erosion).
-    Dilation counts pixels with d <= r; erosion keeps pixels with d > r.
-    """
     u = np.unique(sorted_d)
-    upto = np.searchsorted(sorted_d, u, side="right")            # pixels with d <= u
+    upto = np.searchsorted(sorted_d, u, side="right")           
     counts = (len(sorted_d) - upto) if keep_above else upto
-    # r = 0 option: add nothing (dilation) / remove nothing (erosion)
     r_opts = np.r_[0.0, u]
     c_opts = np.r_[len(sorted_d) if keep_above else 0, counts]
     k = int(np.argmin(np.abs(c_opts - n_target)))
@@ -53,13 +28,13 @@ def pick_radius(sorted_d, n_target, keep_above):
 def edit_one(M, target, kind):
     a = int(M.sum())
     if kind == "dilate":
-        d = distance_transform_edt(~M)                              # bg pixel -> nearest object pixel
-        need = a * (1.0 / target - 1.0)                             # IoU = a / (a + added)
+        d = distance_transform_edt(~M)                              
+        need = a * (1.0 / target - 1.0)                             
         r = pick_radius(np.sort(d[~M]), need, keep_above=False)
         out = M | ((d <= r) & ~M) if r > 0 else M.copy()
     else:
-        d = distance_transform_edt(M)                               # object pixel -> nearest bg pixel
-        need = a * target                                           # IoU = kept / a
+        d = distance_transform_edt(M)                               
+        need = a * target                                           
         r = pick_radius(np.sort(d[M]), need, keep_above=True)
         out = M & (d > r) if r > 0 else M.copy()
     return out, r
@@ -78,7 +53,7 @@ def stats(M, Mh):
     a = M.sum()
     e_ret, e_del = (Mh & ~M).sum() / a, (M & ~Mh).sum() / a
     iou = (M & Mh).sum() / (M | Mh).sum()
-    assert abs(iou - (1 - e_del) / (1 + e_ret)) < 1e-9          # Eq. 1
+    assert abs(iou - (1 - e_del) / (1 + e_ret)) < 1e-9        
     return float(iou), float(e_ret), float(e_del)
 
 
@@ -93,7 +68,7 @@ def process(row):
             name = f"{kind}_{int(round(t * 100)):03d}"
             p = W.mask_path(name, img_id)
             if p.exists():
-                Mh, r = W.load_mask(name, img_id), np.nan             # resumed: radius not re-derived
+                Mh, r = W.load_mask(name, img_id), np.nan             
             else:
                 Mh, r = edit_one(M, t, kind)
                 W.save_mask(Mh, p)
@@ -113,7 +88,6 @@ def process(row):
 
 
 def load_boxes(split):
-    """Same CUB box join as 02b_sam_masks.py (composites keep the CUB image size)."""
     cub = C.RAW / "CUB_200_2011"
     for f in ("images.txt", "bounding_boxes.txt"):
         if not (cub / f).exists():
@@ -155,7 +129,6 @@ def main():
                   "summary": summ.reset_index().to_dict("records")}, C.REPORT_DIR / f"{name}.json")
     print(summ.round(3).to_string())
 
-    # QC grid: 4 fixed images, reference | dilate_070 | erode_070 | box (mask outlines on the composite)
     from scipy.ndimage import binary_erosion
     outline = lambda m: m & ~binary_erosion(m, iterations=2)
     tiles = []
