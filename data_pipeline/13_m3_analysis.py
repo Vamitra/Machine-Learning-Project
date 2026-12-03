@@ -9,11 +9,12 @@ from sklearn.metrics import balanced_accuracy_score
 import config as C
 
 ENCODERS = ("vit_b16", "clip_vitb16", "convnext_b", "dinov2_b")
-N_LIST = (50, 100, 200, 400)         
+N_LIST = (50, 100, 200, 400)          
 K_LIST = (1, 2, 5, 10)
 BUDGET_SEED = 707
 BOOT_SEED = getattr(C, "BOOTSTRAP_SEED", 42)
 BOOT_ROUNDS = getattr(C, "BOOTSTRAP_ROUNDS", 1000)
+
 
 def load_npz(encoder, variant, split):
     return dict(np.load(C.FEATURES_DIR / encoder / variant / f"{split}.npz"))
@@ -24,6 +25,16 @@ def split_ids(name):
 
 
 def load_heads(encoder, pool):
+    try:
+        from dataset import load_head_bundle
+    except ImportError:
+        load_head_bundle = None
+    if load_head_bundle is not None:
+        try:
+            return load_head_bundle(encoder, pool=pool)
+        except ValueError as e:     
+            raise SystemExit(f"{e}\nPool names in the saved heads don't include '{pool}'. "
+                             "Rerun with --pool set to what 10_audit.py uses (--pool all = every saved head).")
     manifest = json.loads((C.HEADS_DIR / f"{encoder}.json").read_text())
     if pool is not None:
         manifest = [m for m in manifest if m.get("pool") == pool]
@@ -45,7 +56,6 @@ def swap_copy_numbers(npz, mask_type):
 
 
 class Context:
-
     def __init__(self, encoder, val_split, mask_types, pool):
         self.heads = load_heads(encoder, pool)
         reps = sorted({h["representation"] for h in self.heads})
@@ -54,12 +64,9 @@ class Context:
         self.val_ids = val["img_ids"][keep].astype(int)
         self.y_val = val["y"][keep].astype(int)
         pos = {int(i): k for k, i in enumerate(self.val_ids)}
-
-        # accuracy filter inputs (full V)
         self.val_pred = np.stack([h["model"].predict(val[h["representation"]][keep]) for h in self.heads])
         self.bal_acc = np.array([balanced_accuracy_score(self.y_val, p) for p in self.val_pred])
 
-        # flips[m]: (heads x swaps) bool; swap_img[m]: position of each swap's image in V
         self.flips, self.swap_img, self.swap_copy = {}, {}, {}
         for m in mask_types:
             sw = load_npz(encoder, f"swap_{m}", "val_bal")
@@ -70,7 +77,6 @@ class Context:
             self.swap_img[m] = img_pos
             self.swap_copy[m] = swap_copy_numbers(sw, m)[sk]
 
-        # held-out outcomes
         test = load_npz(encoder, "original", "test")
         gm = group_map()
         self.wga = {}
@@ -84,7 +90,6 @@ class Context:
                 out.append(min((p[g == j] == y[g == j]).mean() for j in np.unique(g)))
             self.wga[name] = np.array(out)
 
-    # ---- rules shared with 10/11 ----
     def feasible(self, idx, delta):
         idx = np.asarray(idx)
         best = self.bal_acc[idx].max()
@@ -182,7 +187,6 @@ def run_crossing(a):
     sam_i = {key(h): i for i, h in enumerate(ctx.heads) if h["augmentation"] == "sam"}
     pairs = [(ref_i[k], sam_i[k]) for k in ref_i if k in sam_i]
     r_idx = np.array([p[0] for p in pairs]); s_idx = np.array([p[1] for p in pairs])
-
     n_val = len(ctx.val_ids)
     rate = {}
     for m in mts:
@@ -234,3 +238,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
