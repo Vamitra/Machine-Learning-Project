@@ -1,12 +1,12 @@
 import argparse
 import json
-import pickle
 
 import numpy as np
 import pandas as pd
 from sklearn.metrics import balanced_accuracy_score
 
 import config as C
+from dataset import load_head_bundle
 
 ENCODERS = ("vit_b16", "clip_vitb16", "convnext_b", "dinov2_b")
 N_LIST = (50, 100, 200, 400)          
@@ -24,28 +24,6 @@ def split_ids(name):
     return pd.read_csv(C.SPLITS_DIR / f"{name}.csv").img_id.to_numpy()
 
 
-def load_heads(encoder, pool):
-    try:
-        from dataset import load_head_bundle
-    except ImportError:
-        load_head_bundle = None
-    if load_head_bundle is not None:
-        try:
-            return load_head_bundle(encoder, pool=pool)
-        except ValueError as e:     
-            raise SystemExit(f"{e}\nPool names in the saved heads don't include '{pool}'. "
-                             "Rerun with --pool set to what 10_audit.py uses (--pool all = every saved head).")
-    manifest = json.loads((C.HEADS_DIR / f"{encoder}.json").read_text())
-    if pool is not None:
-        manifest = [m for m in manifest if m.get("pool") == pool]
-    for m in manifest:
-        with (C.HEADS_DIR / encoder / m["model"]).open("rb") as f:
-            m["model"] = pickle.load(f)
-    if not manifest:
-        raise SystemExit(f"no heads for {encoder} (pool={pool})")
-    return manifest
-
-
 def group_map():
     g = pd.read_csv(C.SPLITS_DIR / "groups_EVAL_ONLY.csv")
     return dict(zip(g.img_id.astype(int), g.group.astype(int)))
@@ -57,14 +35,16 @@ def swap_copy_numbers(npz, mask_type):
 
 class Context:
     def __init__(self, encoder, val_split, mask_types, pool):
-        self.heads = load_heads(encoder, pool)
-        reps = sorted({h["representation"] for h in self.heads})
+        self.heads = load_head_bundle(encoder, pool=pool)
         val = load_npz(encoder, "original", "val_bal")
         keep = np.isin(val["img_ids"], split_ids(val_split)) if val_split != "val_bal" else np.ones(len(val["img_ids"]), bool)
         self.val_ids = val["img_ids"][keep].astype(int)
         self.y_val = val["y"][keep].astype(int)
         pos = {int(i): k for k, i in enumerate(self.val_ids)}
-        self.val_pred = np.stack([h["model"].predict(val[h["representation"]][keep]) for h in self.heads])
+        self.val_pred = np.stack([
+            h["model"].predict(val[h["config"].representation][keep])
+            for h in self.heads
+        ])
         self.bal_acc = np.array([balanced_accuracy_score(self.y_val, p) for p in self.val_pred])
 
         self.flips, self.swap_img, self.swap_copy = {}, {}, {}
@@ -72,7 +52,10 @@ class Context:
             sw = load_npz(encoder, f"swap_{m}", "val_bal")
             sk = np.isin(sw["img_ids"], self.val_ids)
             img_pos = np.array([pos[int(i)] for i in sw["img_ids"][sk]])
-            sp = np.stack([h["model"].predict(sw[h["representation"]][sk]) for h in self.heads])
+            sp = np.stack([
+                h["model"].predict(sw[h["config"].representation][sk])
+                for h in self.heads
+            ])
             self.flips[m] = sp != self.val_pred[:, img_pos]
             self.swap_img[m] = img_pos
             self.swap_copy[m] = swap_copy_numbers(sw, m)[sk]
@@ -86,7 +69,7 @@ class Context:
             g = np.array([gm[int(i)] for i in test["img_ids"][k]])
             out = []
             for h in self.heads:
-                p = h["model"].predict(test[h["representation"]][k])
+                p = h["model"].predict(test[h["config"].representation][k])
                 out.append(min((p[g == j] == y[g == j]).mean() for j in np.unique(g)))
             self.wga[name] = np.array(out)
 
@@ -163,7 +146,7 @@ def run_crossing(a):
     mts = ("reference", "sam")
     ctx = Context(a.encoder, a.val_split, mts, a.pool)
     delta = C.DELTA
-    aug = np.array([h["augmentation"] for h in ctx.heads])
+    aug = np.array([h["config"].augmentation for h in ctx.heads])
     pools = {"all": np.arange(len(aug)),
              "none+reference": np.where(np.isin(aug, ["none", "reference"]))[0],
              "none+sam": np.where(np.isin(aug, ["none", "sam"]))[0]}
@@ -182,9 +165,22 @@ def run_crossing(a):
                          "wga_e2": float(ctx.wga["test_E2"][sel]), "regret": ctx.regret(sel, idx)})
     table = pd.DataFrame(rows)
 
-    key = lambda h: (h.get("pool"), h["balance"], h["regularization"], h["representation"])
-    ref_i = {key(h): i for i, h in enumerate(ctx.heads) if h["augmentation"] == "reference"}
-    sam_i = {key(h): i for i, h in enumerate(ctx.heads) if h["augmentation"] == "sam"}
+    key = lambda h: (
+        h["config"].pool,
+        h["config"].balance,
+        h["config"].regularization,
+        h["config"].representation,
+    )
+    ref_i = {
+        key(h): i
+        for i, h in enumerate(ctx.heads)
+        if h["config"].augmentation == "reference"
+    }
+    sam_i = {
+        key(h): i
+        for i, h in enumerate(ctx.heads)
+        if h["config"].augmentation == "sam"
+    }
     pairs = [(ref_i[k], sam_i[k]) for k in ref_i if k in sam_i]
     r_idx = np.array([p[0] for p in pairs]); s_idx = np.array([p[1] for p in pairs])
     n_val = len(ctx.val_ids)
