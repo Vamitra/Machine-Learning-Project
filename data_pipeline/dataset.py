@@ -20,17 +20,21 @@ EVAL_PARENTS = {
     "test_E1": ("test", "test_E1"),
     "test_E2": ("test", "test_E2"),
 }
+M3_MASK_TYPES = ("box", "dilate_090", "dilate_080", "dilate_070", "dilate_060",
+                 "erode_090", "erode_080", "erode_070", "erode_060")
+
 REPRESENTATIONS = ("final", "intermediate")
-EXTRACT = {  
+EXTRACT = {
     "original": ("train", "val_bal", "test"),
     "swap_reference": ("train", "val_bal"),
     "swap_sam": ("train", "val_bal"),
+    **{f"swap_{m}": ("val_bal",) for m in M3_MASK_TYPES},
 }
 BALANCE_SCHEMES = ("none", "balanced", "sqrt_balanced")
 AUGMENTATIONS = ("none", "reference", "sam")
 PROBE_EVAL_SPLITS = ("val_bal", "val_sp", "test_D")
 VAL_SPLITS = ("val_bal", "val_sp")
-AUDIT_MASK_TYPES = ("reference", "sam")
+AUDIT_MASK_TYPES = ("reference", "sam") + M3_MASK_TYPES
 AUDIT_SELECTOR_NAMES = ("audit", "audit_js")
 COMPARATOR_NAMES = ("acc", "bal", "wc", "swap", "env", "mask", "wga")
 SELECTOR_NAMES = AUDIT_SELECTOR_NAMES + COMPARATOR_NAMES
