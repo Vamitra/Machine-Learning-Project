@@ -1,0 +1,51 @@
+{
+  "args": {
+    "split": "val_bal",
+    "mask_type": "box",
+    "pool": "audit",
+    "copies": 10,
+    "workers": 8
+  },
+  "n": 11990,
+  "decisions": {
+    "SEEDS": {
+      "v_sp": 101,
+      "design_eval": 202,
+      "validation": 303,
+      "donors": 404,
+      "swaps": 505,
+      "eval_halves": 606
+    },
+    "MASK_THRESHOLD": 0.5,
+    "VALIDATION_N": 52,
+    "VALIDATION_MAE_MAX": 3.0,
+    "DONOR_POOLS": {
+      "train_aug": [
+        "/d/desert/sand",
+        "/f/field/wild",
+        "/m/mountain_snowy",
+        "/r/rainforest",
+        "/r/river",
+        "/w/wave",
+        "/s/street",
+        "/p/parking_lot"
+      ],
+      "audit": [
+        "/b/badlands",
+        "/h/hayfield",
+        "/g/glacier",
+        "/f/forest_path",
+        "/c/creek",
+        "/w/waterfall",
+        "/d/downtown",
+        "/h/highway"
+      ]
+    },
+    "DONORS_PER_CATEGORY": 1000,
+    "BIRD_SCREEN_THRESHOLD": 0.3,
+    "COPIES_PER_TRAIN_IMAGE": 2,
+    "AUDIT_SPLIT": "val_bal",
+    "AUDIT_MASK_TYPE": "reference",
+    "SWAP_JPEG_QUALITY": 75
+  }
+}
