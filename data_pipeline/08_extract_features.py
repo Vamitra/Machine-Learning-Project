@@ -168,7 +168,8 @@ ENCODERS = {
 
 def main():
     parser = argparse.ArgumentParser(description="Extract frozen encoder features")
-    parser.add_argument("--encoder", choices=tuple(ENCODERS), required=True)
+    #parser.add_argument("--encoder", choices=tuple(ENCODERS), required=True)
+    parser.add_argument("--variants", nargs="+", choices=VARIANTS, default=list(VARIANTS))
     args = parser.parse_args()
 
     # Load the requested encoder once for all variants and splits
@@ -179,7 +180,7 @@ def main():
     batch_size = settings["batch_size"]
     print(f"model={encoder_name} device={device} features={C.FEATURES_DIR}")
 
-    for variant in VARIANTS:
+    for variant in args.variants:
         mask_type = None if variant == "original" else variant.removeprefix("swap_")
 
         for split in SPLITS:
