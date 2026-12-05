@@ -24,9 +24,14 @@ def eval_summary(encoder, split, cond):
 
 
 def selector_row(summary, name):
-    for s in summary["selectors"]:
-        if s["selector"] == name:
-            return s
+    if name in summary["comparators"]:
+        return summary["comparators"][name]
+    
+    delta_selectors = summary["delta_sensitivity"][str(float(C.DELTA))]["selectors"]
+    
+    if name in delta_selectors:
+        return delta_selectors[name]
+    
     raise KeyError(name)
 
 
@@ -59,7 +64,7 @@ def main():
                 continue
             r = selector_row(s, "audit")
             rows.append({"encoder": enc, "val_split": a.val_split, "condition": cond,
-                         "realized_median_iou": iou.get(cond, np.nan), "selected_index": r["selected_index"],
+                         "realized_median_iou": iou.get(cond, np.nan), "selected_index": r["selected_head_index"],
                          "regret": r["regret"], "ci_lower": r["ci_lower"], "ci_upper": r["ci_upper"],
                          "worst_class_regret": selector_row(s, "wc")["regret"]})
     df = pd.DataFrame(rows)
