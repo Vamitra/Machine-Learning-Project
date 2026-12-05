@@ -168,7 +168,7 @@ ENCODERS = {
 
 def main():
     parser = argparse.ArgumentParser(description="Extract frozen encoder features")
-    #parser.add_argument("--encoder", choices=tuple(ENCODERS), required=True)
+    parser.add_argument("--encoder", choices=tuple(ENCODERS), required=True)
     parser.add_argument("--variants", nargs="+", choices=VARIANTS, default=list(VARIANTS))
     args = parser.parse_args()
 
