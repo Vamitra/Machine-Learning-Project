@@ -27,7 +27,7 @@ def load_boxes(split):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", default="train")
-    ap.add_argument("--checkpoint", default="/content/sam_vit_h.pth")
+    ap.add_argument("--checkpoint", default=str(C.WORK / "sam_vit_h.pth"))
     ap.add_argument("--model-type", default="vit_h")
     a = ap.parse_args()
 
