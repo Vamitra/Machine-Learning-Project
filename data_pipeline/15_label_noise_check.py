@@ -29,15 +29,20 @@ DELTA = getattr(C, "DELTA", 0.01)
 
 
 def load_heads(encoder):
-    try:
-        from dataset import load_head_bundle
-        return load_head_bundle(encoder, pool=POOL)
-    except ImportError:
-        manifest = [m for m in json.loads((C.HEADS_DIR / f"{encoder}.json").read_text()) if m.get("pool") == POOL]
-        for m in manifest:
-            with (C.HEADS_DIR / encoder / m["model"]).open("rb") as f:
-                m["model"] = pickle.load(f)
-        return manifest
+    """Read the saved heads directly; works with both manifest layouts
+    (settings at the top level, or nested under "config")."""
+    manifest = json.loads((C.HEADS_DIR / f"{encoder}.json").read_text())
+    heads = []
+    for e in manifest:
+        cfg = e.get("config", e)
+        if cfg.get("pool") != POOL:
+            continue
+        file = e.get("model") or e.get("model_file") or e.get("path")
+        with (C.HEADS_DIR / encoder / file).open("rb") as f:
+            heads.append({"model": pickle.load(f), "representation": cfg["representation"]})
+    if not heads:
+        raise SystemExit(f"no heads with pool '{POOL}' in {C.HEADS_DIR / f'{encoder}.json'}")
+    return heads
 
 
 def split_table(name):
