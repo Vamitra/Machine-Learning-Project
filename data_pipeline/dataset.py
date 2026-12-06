@@ -26,9 +26,9 @@ M3_MASK_TYPES = ("box", "dilate_090", "dilate_080", "dilate_070", "dilate_060",
 REPRESENTATIONS = ("final", "intermediate")
 EXTRACT = {
     "original": ("train", "val_bal", "test"),
-    "swap_reference": ("train", "val_bal"),
-    "swap_sam": ("train", "val_bal"),
-    **{f"swap_{m}": ("val_bal",) for m in M3_MASK_TYPES},
+    "reference": ("train", "val_bal"),
+    "sam": ("train", "val_bal"),
+    **{m: ("val_bal",) for m in M3_MASK_TYPES},
 }
 BALANCE_SCHEMES = ("none", "balanced", "sqrt_balanced")
 AUGMENTATIONS = ("none", "reference", "sam")
@@ -74,7 +74,7 @@ class WaterbirdsImages:
 
     @property
     def variant(self):
-        return "original" if self.mask_type is None else f"swap_{self.mask_type}"
+        return "original" if self.mask_type is None else self.mask_type
 
     def __len__(self):
         return len(self.paths)
@@ -146,7 +146,7 @@ def load_train_features(encoder, augmentation, representation):
     if augmentation == "none":
         return base[representation], base["y"]
 
-    swapped = load_features(encoder, f"swap_{augmentation}", "train")
+    swapped = load_features(encoder, augmentation, "train")
     
     return (
         np.concatenate((base[representation], swapped[representation])),
@@ -182,7 +182,7 @@ def load_val_and_swap_features(
     """Load validation and swapped audit features once, with precomputed swap-to-original indices."""
     parent, subset = EVAL_PARENTS[cfg.val_split]
     orig_npz = load_features(cfg.encoder, "original", parent)
-    swap_npz = load_features(cfg.encoder, f"swap_{cfg.audit_mask_type}", parent)
+    swap_npz = load_features(cfg.encoder, cfg.audit_mask_type, parent)
 
     original = slice_split_features(orig_npz, subset=subset, representations=representations)
     swapped = slice_split_features(swap_npz, subset=subset, representations=representations)

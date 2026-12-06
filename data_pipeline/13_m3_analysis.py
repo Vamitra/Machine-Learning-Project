@@ -49,7 +49,7 @@ class Context:
 
         self.flips, self.swap_img, self.swap_copy = {}, {}, {}
         for m in mask_types:
-            sw = load_npz(encoder, f"swap_{m}", "val_bal")
+            sw = load_npz(encoder, m, "val_bal")
             sk = np.isin(sw["img_ids"], self.val_ids)
             img_pos = np.array([pos[int(i)] for i in sw["img_ids"][sk]])
             sp = np.stack([

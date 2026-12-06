@@ -181,7 +181,7 @@ def main():
     print(f"model={encoder_name} device={device} features={C.FEATURES_DIR}")
 
     for variant in args.variants:
-        mask_type = None if variant == "original" else variant.removeprefix("swap_")
+        mask_type = None if variant == "original" else variant
 
         for split in SPLITS:
             if split not in EXTRACT[variant]:

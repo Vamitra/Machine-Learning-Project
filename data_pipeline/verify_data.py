@@ -99,7 +99,7 @@ def verify_data():
 def verify_features(encoder):
     from dataset import EXTRACT, WaterbirdsImages, feature_path
     for variant, splits in EXTRACT.items():
-        mask_type = None if variant == "original" else variant.replace("swap_", "")
+        mask_type = None if variant == "original" else variant
         for split in splits:
             if mask_type and not (C.MANIFEST_DIR / f"swaps_{mask_type}_{split}.csv").exists():
                 print(f"[SKIP] {variant}/{split}: those swaps don't exist yet")
