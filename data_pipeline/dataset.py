@@ -35,7 +35,7 @@ AUGMENTATIONS = ("none", "reference", "sam")
 PROBE_EVAL_SPLITS = ("val_bal", "val_sp", "test_D")
 VAL_SPLITS = ("val_bal", "val_sp")
 AUDIT_MASK_TYPES = ("reference", "sam") + M3_MASK_TYPES
-AUDIT_SELECTOR_NAMES = ("audit", "audit_js")
+AUDIT_SELECTOR_NAMES = ("audit", "audit_js", "audit_cb")
 COMPARATOR_NAMES = ("acc", "bal", "wc", "swap", "env", "mask", "wga")
 SELECTOR_NAMES = AUDIT_SELECTOR_NAMES + COMPARATOR_NAMES
 
