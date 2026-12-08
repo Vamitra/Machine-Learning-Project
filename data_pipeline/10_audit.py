@@ -25,10 +25,11 @@ from eval import (
     audit_metrics_from_probs,
     group_accuracies,
     worst_group_accuracy,
+    class_balanced_flip_rate
 )
 
 
-VAL_MASK_SELECTORS = frozenset(("audit", "audit_js", "swap"))
+VAL_MASK_SELECTORS = frozenset(("audit", "audit_js", "audit_cb", "swap"))
 
 
 @dataclass
@@ -154,10 +155,8 @@ def evaluate_candidate_selection(
 
     acc, bal_acc, wc_acc, class_accs = compute_val_classification_metrics(val_feats.y, orig_preds)
 
-    audit = audit_metrics_from_probs(
-        orig_probs[orig_idx], swap_probs, probability_epsilon=C.PROBABILITY_EPSILON
-    )
-    
+    audit = audit_metrics_from_probs(orig_probs[orig_idx], swap_probs, probability_epsilon=C.PROBABILITY_EPSILON)
+    sflip_cb = class_balanced_flip_rate(orig_preds[orig_idx], swap_preds, swap_feats.y)
     acc_t_bal = float(balanced_accuracy_score(swap_feats.y, swap_preds))
     
     env_accs = {
@@ -177,6 +176,7 @@ def evaluate_candidate_selection(
         "class_accuracies": class_accs,
         "sflip": audit["sflip"],
         "sjs": audit["sjs"],
+        "sflip_cb": sflip_cb,
         "acc_t_bal": acc_t_bal,
         "min_env_acc": min_env_acc,
         "env_accuracies": env_accs,
@@ -252,6 +252,7 @@ def select_all(
     choices = {
         "audit": ("sflip", min(feasible, key=lambda i: (sel_metrics[i]["sflip"], i))),
         "audit_js": ("sjs", min(feasible, key=lambda i: (sel_metrics[i]["sjs"], i))),
+        "audit_cb": ("sflip_cb", min(feasible, key=lambda i: (sel_metrics[i]["sflip_cb"], i))),
         "acc": ("acc", max(range(n), key=lambda i: (sel_metrics[i]["acc"], -i))),
         "bal": ("bal_acc", max(range(n), key=lambda i: (sel_metrics[i]["bal_acc"], -i))),
         "wc": ("worst_class_acc", max(range(n), key=lambda i: (sel_metrics[i]["worst_class_acc"], -i))),
@@ -303,6 +304,7 @@ def _build_candidate_rows(
             "worst_class_acc": m["worst_class_acc"],
             "audit_sflip": m["sflip"],
             "audit_sjs": m["sjs"],
+            "audit_sflip_cb": m["sflip_cb"],
             "swap_acc_t_bal": m["acc_t_bal"],
             "min_env_acc": m["min_env_acc"],
             "val_split": cfg.val_split,
