@@ -196,10 +196,12 @@ def select_audit_for_delta(
 
     audit_idx = min(feasible, key=lambda i: (float(by_index.loc[i, "audit_sflip"]), i))
     audit_js_idx = min(feasible, key=lambda i: (float(by_index.loc[i, "audit_sjs"]), i))
+    audit_cb_idx = min(feasible, key=lambda i: (float(by_index.loc[i, "audit_sflip_cb"]), i))
 
     audit_selections = {
         "audit": (audit_idx, "sflip", float(by_index.loc[audit_idx, "audit_sflip"])),
         "audit_js": (audit_js_idx, "sjs", float(by_index.loc[audit_js_idx, "audit_sjs"])),
+        "audit_cb": (audit_cb_idx, "sflip_cb", float(by_index.loc[audit_cb_idx, "audit_sflip_cb"])),
     }
 
     return len(feasible), audit_selections
