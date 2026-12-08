@@ -93,6 +93,17 @@ def audit_metrics_from_probs(
 
     return {"sflip": sflip, "sjs": float(np.mean(js))}
 
+def class_balanced_flip_rate(
+    orig_labels: np.ndarray,
+    swapped_labels: np.ndarray,
+    y_true: np.ndarray,
+) -> float:
+    """Compute S_flip separately within each true class, then average the per-class rates."""
+    flips = np.asarray(orig_labels) != np.asarray(swapped_labels)
+    y_true = np.asarray(y_true)
+
+    return float(np.mean([flips[y_true == c].mean() for c in np.unique(y_true)]))
+
 
 def evaluate_on_split(
     candidate: Dict[str, Any],
